@@ -29,6 +29,8 @@ jobs:
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       DATABASE_URL: postgresql://orderflow:orderflow@localhost:5432/orderflow
+      # `migrate diff --from-migrations` replays the history into a scratch database.
+      PRISMA_SHADOW_DATABASE_URL: postgresql://orderflow:orderflow@localhost:5432/orderflow_shadow
       REDIS_QUEUE_URL: redis://localhost:6379/0
       JWT_SECRET: ci-secret-value-that-is-long-enough-32
       NODE_ENV: test
@@ -51,6 +53,8 @@ jobs:
         run: |
           npm run web:typecheck
           npm run web:build
+      - name: Create shadow database
+        run: PGPASSWORD=orderflow psql -h localhost -U orderflow -d orderflow -c 'CREATE DATABASE orderflow_shadow'
       - name: Prisma schema and migration drift
         run: |
           npx prisma validate
