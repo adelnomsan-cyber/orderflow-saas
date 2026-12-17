@@ -18,15 +18,26 @@ verified are listed below rather than left for a reviewer to discover.
 ## Quick start (no database needed)
 
 ```bash
-npm ci
-cp .env.example .env
-npm test          # 99 tests, in-memory store, no external services
+npm ci            # installs workspaces and generates the Prisma client (postinstall)
+npm test          # 99 tests against the in-memory store; no services, no .env needed
 npm run dev       # API on http://localhost:3000
 ```
 
-The default `STORE=memory` runs the whole API against an in-process store that implements the
-same repository interfaces as the PostgreSQL adapter, with a real transaction boundary. It
-exists so the suite and the demo run from a clean clone with nothing installed.
+That is the whole setup: a fresh clone with no `.env`, no PostgreSQL and no Redis runs the
+suite and the API. `npm ci` generates the Prisma client for you; if you install with
+`--ignore-scripts` you must run `npx prisma generate` yourself.
+
+Try it with curl:
+
+```bash
+curl -s localhost:3000/health/live
+curl -s -X POST localhost:3000/api/v1/auth/register -H 'content-type: application/json' \
+  -d '{"email":"you@example.com","password":"Str0ngPassword!23","displayName":"You","organizationName":"My Shop"}'
+```
+
+With `EXPOSE_DEV_TOKENS=true` (the default in `.env.example`, and what the tests use) the
+register response carries `devVerificationToken`; post it to `/auth/verify-email`, then log in.
+In production that flag is rejected at startup, and the token only goes out by mail.
 
 ## Quick start (full stack)
 
@@ -119,6 +130,15 @@ criteria:
 
 Coverage at the time of writing: statements 85.5%, branches 72%, functions 87.2%, lines 89.2%.
 The domain package is above 95%.
+
+## If something fails
+
+| Symptom | Cause and fix |
+| --- | --- |
+| `Cannot find module '.prisma/client/default'` | The client was not generated. Run `npx prisma generate`, or reinstall without `--ignore-scripts`. |
+| `Invalid configuration: ...` at startup | A required variable is missing or malformed; the message names the field. |
+| `prisma migrate deploy` cannot connect | `DATABASE_URL` is wrong or PostgreSQL is not up. The config falls back to the compose default only for `generate`/`validate`. |
+| `STORE=postgres requires DATABASE_URL` | Set it, or leave `STORE=memory` for the demo. |
 
 ## Known limitations
 
