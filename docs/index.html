@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrderFlow — orders and stock in one place</title>
+<meta name="description" content="OrderFlow keeps orders and stock in one place for a small shop. In development.">
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: #121b2c;
+    --ink: #e8eef7;
+    --muted: #9fb0c7;
+    --line: #22304a;
+    --accent: #4f8cff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Arabic", sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 20px 18px 64px; }
+  header.top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 8px 0 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .2px; }
+  .mark {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: linear-gradient(140deg, #4f8cff, #7b5cff);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 800; color: #fff;
+  }
+  .langswitch {
+    background: transparent; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 999px; padding: 7px 14px; font-size: 14px; cursor: pointer;
+    font-family: inherit;
+  }
+  .langswitch:hover { border-color: var(--accent); }
+  h1 { font-size: 34px; line-height: 1.2; margin: 18px 0 10px; letter-spacing: -0.4px; }
+  .lede { font-size: 18px; color: var(--ink); margin: 0 0 8px; }
+  .lede-sub { color: var(--muted); margin: 0 0 22px; }
+  .pill {
+    display: inline-block; font-size: 13px; color: #ffd479;
+    border: 1px solid #4a3b1a; background: #221a08; border-radius: 999px;
+    padding: 4px 12px; margin-bottom: 18px;
+  }
+  .cta { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 40px; }
+  .btn {
+    display: inline-block; text-decoration: none; font-weight: 600; font-size: 15px;
+    padding: 11px 18px; border-radius: 10px; border: 1px solid var(--line); color: var(--ink);
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn:hover { opacity: .92; }
+  h2 { font-size: 20px; margin: 42px 0 14px; letter-spacing: -0.2px; }
+  .cards { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px;
+  }
+  .card h3 { margin: 0 0 6px; font-size: 16px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 6px; }
+  .shots figure { margin: 0; }
+  .shots img {
+    width: 100%; height: auto; display: block; border-radius: 14px;
+    border: 1px solid var(--line); background: #fff;
+  }
+  .shots figcaption { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  ul.caps { margin: 0; padding-inline-start: 20px; color: var(--muted); }
+  ul.caps li { margin: 7px 0; }
+  ul.caps strong { color: var(--ink); font-weight: 600; }
+  .note {
+    background: var(--panel); border: 1px solid var(--line); border-inline-start: 3px solid var(--accent);
+    border-radius: 12px; padding: 14px 16px; color: var(--muted); font-size: 15px;
+  }
+  footer {
+    margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 14px; display: flex; flex-wrap: wrap; gap: 14px;
+    justify-content: space-between;
+  }
+  footer a { color: var(--muted); }
+  [data-lang] { display: none; }
+  html[lang="en"] [data-lang="en"] { display: block; }
+  html[lang="ar"] [data-lang="ar"] { display: block; }
+  html[lang="en"] span[data-lang="en"], html[lang="ar"] span[data-lang="ar"] { display: inline; }
+  html[lang="ar"] body { font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif; }
+  html[lang="ar"] h1, html[lang="ar"] .lede { letter-spacing: 0; }
+  @media (max-width: 720px) {
+    h1 { font-size: 27px; }
+    .lede { font-size: 16px; }
+    .shots { grid-template-columns: 1fr; }
+    .shots img { max-width: 320px; margin: 0 auto; }
+    .wrap { padding: 16px 14px 48px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand"><span class="mark">OF</span><span>OrderFlow</span></div>
+    <button class="langswitch" id="langswitch" type="button" aria-label="Switch language">العربية</button>
+  </header>
+
+  <main>
+    <span class="pill" data-lang="en">In development — not yet open to customers</span>
+    <span class="pill" data-lang="ar">قيد التطوير — لسه مش متاح للعملاء</span>
+
+    <h1 data-lang="en">Orders and stock in one place.</h1>
+    <h1 data-lang="ar">الأوردرات والمخزون في مكان واحد.</h1>
+
+    <p class="lede" data-lang="en">
+      OrderFlow is for a small shop that sells online and in person: what is in stock, what has been
+      ordered and what has been paid stay in agreement, so the shop does not oversell, charge twice
+      or refund money it never took.
+    </p>
+    <p class="lede" data-lang="ar">
+      أوردر فلو معمول لمحل صغير بيبيع أونلاين وفي المحل: اللي في المخزن، واللي اتطلب، واللي اتدفع
+      يفضلوا متطابقين، عشان المحل ما يبيعش حاجة مش موجودة، ولا يحسب العميل مرتين، ولا يرجّع فلوس
+      ما استلمهاش.
+    </p>
+    <p class="lede-sub" data-lang="en">A web application that runs in a phone browser. No app to install.</p>
+    <p class="lede-sub" data-lang="ar">تطبيق ويب يفتح من متصفح التليفون. مفيش تطبيق تتحمّله.</p>
+
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/adelnomsan-cyber/orderflow-saas" data-lang="en">See the project on GitHub</a>
+      <a class="btn primary" href="https://github.com/adelnomsan-cyber/orderflow-saas" data-lang="ar">شوف المشروع على GitHub</a>
+    </div>
+
+    <h2 data-lang="en">What it does</h2>
+    <h2 data-lang="ar">بيعمل إيه</h2>
+    <div class="cards">
+      <div class="card">
+        <h3 data-lang="en">One unit left, two buyers</h3>
+        <h3 data-lang="ar">آخر قطعة، واتنين بيشتروا</h3>
+        <p data-lang="en">The order that loses the race is told no, cleanly. Stock never goes negative, however the two requests arrive.</p>
+        <p data-lang="ar">الأوردر اللي يخسر بيترفض بوضوح. المخزون ما ينزلش تحت الصفر، مهما كان ترتيب الطلبات.</p>
+      </div>
+      <div class="card">
+        <h3 data-lang="en">A customer who taps twice</h3>
+        <h3 data-lang="ar">العميل اللي يدوس مرتين</h3>
+        <p data-lang="en">A retried request or a repeated payment notification is recorded once and returns the same result, not a second charge.</p>
+        <p data-lang="ar">الطلب اللي يتكرر أو إشعار الدفع اللي يوصل مرتين بيتسجل مرة واحدة، ويرجّع نفس النتيجة، مش دفعة تانية.</p>
+      </div>
+      <div class="card">
+        <h3 data-lang="en">Refunds that cannot exceed the payment</h3>
+        <h3 data-lang="ar">الاسترجاع ما يزيدش عن المدفوع</h3>
+        <p data-lang="en">Refunds are capped at what was actually captured, counted across simultaneous requests.</p>
+        <p data-lang="ar">الاسترجاع محدود باللي اتحصّل فعلاً، ومحسوب حتى لو أكتر من طلب استرجاع في نفس اللحظة.</p>
+      </div>
+      <div class="card">
+        <h3 data-lang="en">One shop cannot see another</h3>
+        <h3 data-lang="ar">محل ما يشوفش بيانات محل تاني</h3>
+        <p data-lang="en">Each workspace is isolated in the database itself, not only in the application code.</p>
+        <p data-lang="ar">كل مساحة عمل معزولة على مستوى قاعدة البيانات نفسها، مش بس في كود التطبيق.</p>
+      </div>
+    </div>
+
+    <h2 data-lang="en">Screens</h2>
+    <h2 data-lang="ar">شاشات من التطبيق</h2>
+    <div class="shots">
+      <figure>
+        <img src="screenshots/orderflow-02-dashboard-top.png" alt="OrderFlow dashboard on a phone" loading="lazy">
+        <figcaption data-lang="en">Dashboard</figcaption>
+        <figcaption data-lang="ar">لوحة المتابعة</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/orderflow-03-orders-top.png" alt="Order list on a phone" loading="lazy">
+        <figcaption data-lang="en">Orders</figcaption>
+        <figcaption data-lang="ar">الأوردرات</figcaption>
+      </figure>
+      <figure>
+        <img src="screenshots/orderflow-05-stock-top.png" alt="Stock levels on a phone" loading="lazy">
+        <figcaption data-lang="en">Stock</figcaption>
+        <figcaption data-lang="ar">المخزون</figcaption>
+      </figure>
+    </div>
+
+    <h2 data-lang="en">What is in it</h2>
+    <h2 data-lang="ar">إيه اللي موجود فيه</h2>
+    <ul class="caps" data-lang="en">
+      <li><strong>Workspaces and roles</strong> — owner, manager and staff, each with its own permissions, and two-factor sign-in for the privileged ones.</li>
+      <li><strong>Catalog</strong> — products, categories, prices and stock per warehouse.</li>
+      <li><strong>Inventory</strong> — adjustments, a movement ledger, and transfers between warehouses that either complete on both sides or not at all.</li>
+      <li><strong>Orders</strong> — created, processed, shipped and delivered, with a cancel path and a full refund trail.</li>
+      <li><strong>Payments</strong> — taken through Paymob, with refunds capped at the captured amount.</li>
+      <li><strong>Customers</strong> — a record per buyer, with their orders in one place.</li>
+      <li><strong>Reporting</strong> — a dashboard, sales and stock reports, and an audit log of who changed what.</li>
+    </ul>
+    <ul class="caps" data-lang="ar">
+      <li><strong>مساحات عمل وصلاحيات</strong> — مالك ومدير وموظف، لكل واحد صلاحياته، وتحقق بخطوتين للحسابات المهمة.</li>
+      <li><strong>المنتجات</strong> — أصناف وأقسام وأسعار ومخزون لكل مخزن.</li>
+      <li><strong>المخزون</strong> — تسويات، وسجل حركة، وتحويل بين المخازن يا يتم على الطرفين يا ما يتمش خالص.</li>
+      <li><strong>الأوردرات</strong> — إنشاء وتجهيز وشحن وتسليم، مع إلغاء وسجل استرجاع كامل.</li>
+      <li><strong>المدفوعات</strong> — عن طريق Paymob، والاسترجاع محدود باللي اتحصّل.</li>
+      <li><strong>العملاء</strong> — سجل لكل عميل وأوردراته في مكان واحد.</li>
+      <li><strong>التقارير</strong> — لوحة متابعة وتقارير بيع ومخزون، وسجل تدقيق بكل تعديل ومين عمله.</li>
+    </ul>
+
+    <h2 data-lang="en">Payments</h2>
+    <h2 data-lang="ar">الدفع</h2>
+    <p class="lede" data-lang="en">Payments are processed through <strong>Paymob</strong>. While the product is in development, payments run in Paymob's test environment — no real card is charged.</p>
+    <p class="lede" data-lang="ar">الدفع بيتم عن طريق <strong>Paymob</strong>. وبما إن المنتج لسه تحت التطوير، الدفع شغال على بيئة الاختبار بتاعة Paymob — مفيش كارت حقيقي بيتحصّل.</p>
+
+    <h2 data-lang="en">Where it stands</h2>
+    <h2 data-lang="ar">الوضع الحالي</h2>
+    <div class="note" data-lang="en">
+      OrderFlow is in development. There are no customers using it yet and no uptime or performance
+      promises are made here. The code, the tests and the known limitations are all public in the
+      repository, including the parts that are not finished.
+    </div>
+    <div class="note" data-lang="ar">
+      أوردر فلو لسه تحت التطوير. مفيش عملاء بيستخدموه لحد الآن، ومفيش أي وعود بوقت تشغيل أو أداء
+      على الصفحة دي. الكود والاختبارات والحدود المعروفة كلها منشورة في الريبو، بما في ذلك الأجزاء
+      اللي لسه ما اكتملتش.
+    </div>
+  </main>
+
+  <footer>
+    <span data-lang="en">OrderFlow · built with Node.js, PostgreSQL and React · MIT licence</span>
+    <span data-lang="ar">أوردر فلو · مبني بـ Node.js و PostgreSQL و React · رخصة MIT</span>
+    <a href="https://github.com/adelnomsan-cyber/orderflow-saas">github.com/adelnomsan-cyber/orderflow-saas</a>
+  </footer>
+</div>
+
+<script>
+  (function () {
+    var btn = document.getElementById('langswitch');
+    var root = document.documentElement;
+    function setLang(lang) {
+      root.setAttribute('lang', lang);
+      root.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+      btn.textContent = lang === 'ar' ? 'English' : 'العربية';
+      btn.setAttribute('aria-label', lang === 'ar' ? 'Switch to English' : 'التبديل إلى العربية');
+    }
+    btn.addEventListener('click', function () {
+      setLang(root.getAttribute('lang') === 'ar' ? 'en' : 'ar');
+    });
+    if (window.location.hash === '#ar') { setLang('ar'); }
+  })();
+</script>
+</body>
+</html>
