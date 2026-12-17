@@ -7,7 +7,8 @@
   "workspaces": [
     "packages/*",
     "apps/api",
-    "apps/worker"
+    "apps/worker",
+    "apps/web"
   ],
   "engines": {
     "node": ">=20.11"
@@ -20,6 +21,7 @@
     "embedded-postgres": "^19.0.0-beta.20",
     "eslint": "^10.17.0",
     "prisma": "^7.10.1",
+    "puppeteer-core": "^26.3.0",
     "supertest": "^7.3.2",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
@@ -41,6 +43,9 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
-    "verify": "npm run lint && npm run typecheck && npm run test:coverage"
+    "verify": "npm run lint && npm run typecheck && npm run web:typecheck && npm run test:coverage && npm run web:build",
+    "web:dev": "npm run dev -w apps/web",
+    "web:build": "npm run build -w apps/web",
+    "web:typecheck": "tsc -p apps/web --noEmit"
   }
 }
