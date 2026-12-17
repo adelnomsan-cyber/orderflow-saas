@@ -9,12 +9,20 @@ const TABS = [
   { to: '/more', label: 'More', icon: '☰' },
 ];
 
+/**
+ * Layout shell.
+ *
+ * The tab bar is in normal flow and sticky to the bottom, not fixed: the content column ends
+ * where the bar begins, so no page can render a control underneath it. A fixed bar needs
+ * every page to carry the right bottom padding, and that is exactly the kind of thing that
+ * regresses one page at a time.
+ */
 export function AppShell() {
   const { activeTenant, tenants, switchTenant, logout, role, user } = useSession();
   const navigate = useNavigate();
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
           <div className="min-w-0 flex-1">
@@ -50,12 +58,16 @@ export function AppShell() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-4 pb-32">
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-4">
         <Outlet />
       </main>
 
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-3xl justify-between px-2 pt-1">
+      <nav
+        data-testid="tab-bar"
+        className="sticky bottom-0 z-10 mt-auto border-t border-slate-200 bg-white"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        <div className="mx-auto flex max-w-3xl justify-between px-2">
           {TABS.map((tab) => (
             <NavLink
               key={tab.to}
