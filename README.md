@@ -184,6 +184,14 @@ Stated plainly, because a portfolio project should not overclaim:
 - **Mock payment provider only.** Stripe test mode is P1.
 - Redis is optional in the current wiring: without `REDIS_QUEUE_URL` the worker uses an
   in-process queue.
+- One high-severity advisory (a ReDoS in `effect`) reaches this tree only through the Prisma
+  CLI, which is a build tool and never ships. `scripts/audit-gate.mjs` blocks the build on high
+  or critical advisories in the production closure and prints dev-only ones; clearing it means
+  downgrading Prisma to 6.x, which is breaking, so it is a documented exception rather than a
+  silent pass.
+- Neither container image has been built anywhere yet: this sandbox has no Docker. The build
+  steps were run against the exact file subset each Dockerfile copies, which is not the same
+  as building the image.
 
 ## License
 

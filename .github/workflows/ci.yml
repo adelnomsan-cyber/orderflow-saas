@@ -72,8 +72,8 @@ jobs:
         uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Dependency audit (high and above)
-        run: npm audit --audit-level=high
+      - name: Dependency audit (production dependencies)
+        run: node scripts/audit-gate.mjs
       - name: Container build
         run: |
           docker build -f infra/docker/Dockerfile.api -t orderflow-api:ci .
