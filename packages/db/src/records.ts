@@ -180,6 +180,38 @@ export interface OrderItemRecord {
   lineTotalMinor: bigint;
 }
 
+export interface DiscountRecord {
+  id: string;
+  tenantId: string;
+  /** As the person typed it, for display. */
+  code: string;
+  /** Upper-cased and trimmed; the unique key and the lookup key. */
+  normalizedCode: string;
+  kind: 'PERCENTAGE' | 'FIXED_AMOUNT';
+  percentBp: number | null;
+  amountMinor: bigint | null;
+  currency: string;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  minOrderMinor: bigint | null;
+  usageLimit: number | null;
+  perCustomerLimit: number | null;
+  active: boolean;
+  createdById: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface DiscountRedemptionRecord {
+  id: string;
+  tenantId: string;
+  discountId: string;
+  orderId: string;
+  customerId: string;
+  amountMinor: bigint;
+  createdAt: Date;
+}
+
 export interface OrderRecord {
   id: string;
   tenantId: string;
@@ -188,6 +220,13 @@ export interface OrderRecord {
   number: number;
   state: OrderState;
   currency: string;
+  /** Sum of the line totals, before any discount. */
+  subtotalMinor: bigint;
+  /** What the discount took off this order; 0 when none was applied. */
+  discountMinor: bigint;
+  /** The code as it was at the time of the order, so a later edit cannot rewrite history. */
+  discountCode: string | null;
+  /** subtotalMinor - discountMinor: what the customer owes. */
   totalMinor: bigint;
   version: number;
   placedById: string;

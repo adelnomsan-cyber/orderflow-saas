@@ -129,6 +129,8 @@ model Tenant {
   outboxEvents     OutboxEvent[]
   notifications    Notification[]
   auditLogs        AuditLog[]
+  discounts        Discount[]
+  discountRedemptions DiscountRedemption[]
 
   @@unique([id, slug])
   @@map("tenants")
@@ -406,6 +408,11 @@ model Order {
   number      Int
   state       OrderState @default(PENDING_PAYMENT)
   currency    String     @db.VarChar(3)
+  // What the order costs before a discount, what the discount took off, and what is left to pay.
+  // totalMinor is what the customer owes and what a payment is captured for.
+  subtotalMinor BigInt   @map("subtotal_minor")
+  discountMinor BigInt   @default(0) @map("discount_minor")
+  discountCode  String?  @map("discount_code")
   totalMinor  BigInt     @map("total_minor")
   version     Int        @default(0)
   placedById  String     @map("placed_by_id") @db.Uuid
@@ -424,6 +431,7 @@ model Order {
   reservations StockReservation[]
   payments     Payment[]
   shipments    Shipment[]
+  redemption   DiscountRedemption?
 
   @@unique([tenantId, id])
   @@unique([tenantId, number])
@@ -498,6 +506,60 @@ model Refund {
   @@unique([tenantId, externalId])
   @@index([tenantId, paymentId])
   @@map("refunds")
+}
+
+/// A discount code (P2, FR-10). One code per order, no stacking; see docs/adr/0006-discounts.md.
+enum DiscountKind {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+model Discount {
+  id              String       @id @default(uuid()) @db.Uuid
+  tenantId        String       @map("tenant_id") @db.Uuid
+  code            String
+  normalizedCode  String       @map("normalized_code")
+  kind            DiscountKind
+  percentBp       Int?         @map("percent_bp")
+  amountMinor     BigInt?      @map("amount_minor")
+  currency        String       @db.VarChar(3)
+  startsAt        DateTime?    @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime?    @map("ends_at") @db.Timestamptz(3)
+  minOrderMinor   BigInt?      @map("min_order_minor")
+  usageLimit      Int?         @map("usage_limit")
+  perCustomerLimit Int?        @map("per_customer_limit")
+  active          Boolean      @default(true)
+  createdById     String?      @map("created_by_id") @db.Uuid
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  redemptions DiscountRedemption[]
+
+  @@unique([tenantId, normalizedCode])
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt(sort: Desc), id])
+  @@map("discounts")
+}
+
+/// One row per order that used a code: the money it took off, frozen at order time.
+model DiscountRedemption {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  discountId  String   @map("discount_id") @db.Uuid
+  orderId     String   @map("order_id") @db.Uuid
+  customerId  String   @map("customer_id") @db.Uuid
+  amountMinor BigInt   @map("amount_minor")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  discount Discount @relation(fields: [tenantId, discountId], references: [tenantId, id], onDelete: Restrict)
+  order    Order    @relation(fields: [tenantId, orderId], references: [tenantId, id], onDelete: Cascade)
+
+  // One discount per order, enforced by the database as well as by the service.
+  @@unique([tenantId, orderId])
+  @@index([tenantId, discountId])
+  @@map("discount_redemptions")
 }
 
 model Shipment {

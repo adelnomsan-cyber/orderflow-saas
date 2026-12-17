@@ -22,6 +22,8 @@ export const CAPABILITIES = [
   'reports.export',
   'members.write',
   'settings.write',
+  'discounts.read',
+  'discounts.write',
   'audit.read',
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
@@ -42,6 +44,8 @@ const MATRIX: Record<Role, ReadonlySet<Capability>> = {
     'reports.financial.read',
     'reports.export',
     'audit.read',
+    'discounts.read',
+    'discounts.write',
   ]),
   STAFF: new Set<Capability>([
     'dashboard.read',

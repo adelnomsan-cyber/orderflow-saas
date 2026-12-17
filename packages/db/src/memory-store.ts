@@ -13,6 +13,8 @@ import type {
   AuditRecord,
   CategoryRecord,
   CustomerRecord,
+  DiscountRecord,
+  DiscountRedemptionRecord,
   IdempotencyRecord,
   InvitationRecord,
   InventoryRecord,
@@ -70,6 +72,8 @@ export interface MemoryState {
   notifications: Map<string, NotificationRecord>;
   mfa: Map<string, MfaRecord>;
   recoveryCodes: Map<string, RecoveryCodeRecord>;
+  discounts: Map<string, DiscountRecord>;
+  discountRedemptions: Map<string, DiscountRedemptionRecord>;
   orderNumbers: Map<string, number>;
 }
 
@@ -98,6 +102,8 @@ const emptyState = (): MemoryState => ({
   mfa: new Map(),
   recoveryCodes: new Map(),
   notifications: new Map(),
+  discounts: new Map(),
+  discountRedemptions: new Map(),
   orderNumbers: new Map(),
 });
 
@@ -851,6 +857,89 @@ function buildRepositories(get: () => MemoryState): Repositories {
     },
   };
 
+  const discounts: Repositories['discounts'] = {
+    async create(input) {
+      for (const existing of get().discounts.values()) {
+        if (existing.tenantId === input.tenantId && existing.normalizedCode === input.normalizedCode) {
+          throw conflict('That discount code already exists');
+        }
+      }
+      const record: DiscountRecord = {
+        ...input,
+        id: randomUUID(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      get().discounts.set(record.id, record);
+      return record;
+    },
+    async findById(tenantId, id) {
+      const discount = get().discounts.get(id);
+      return discount && discount.tenantId === tenantId ? discount : null;
+    },
+    async findByCode(tenantId, normalizedCode) {
+      for (const discount of get().discounts.values()) {
+        if (discount.tenantId === tenantId && discount.normalizedCode === normalizedCode) return discount;
+      }
+      return null;
+    },
+    async lockByCode(tenantId, normalizedCode) {
+      // Transactions are serialized in this store, which is the equivalent of the row lock the
+      // PostgreSQL adapter takes.
+      return discounts.findByCode(tenantId, normalizedCode);
+    },
+    async list(tenantId, filter) {
+      const rows = [...get().discounts.values()]
+        .filter((discount) => discount.tenantId === tenantId)
+        .filter((discount) => (filter.active === undefined ? true : discount.active === filter.active))
+        .sort(byCreatedAtDesc);
+      return paginate(rows, filter.limit, filter.cursor);
+    },
+    async update(tenantId, id, patch) {
+      const current = await discounts.findById(tenantId, id);
+      if (!current) throw notFound('Discount not found');
+      const next: DiscountRecord = { ...current, ...patch, updatedAt: new Date() };
+      get().discounts.set(id, next);
+      return next;
+    },
+    async usage(tenantId, discountId) {
+      const byCustomer = new Map<string, number>();
+      let total = 0;
+      for (const redemption of get().discountRedemptions.values()) {
+        if (redemption.tenantId !== tenantId || redemption.discountId !== discountId) continue;
+        const order = get().orders.get(redemption.orderId);
+        // A cancelled or expired order gives the use back: the code was never really spent.
+        if (!order || order.state === 'CANCELLED' || order.state === 'EXPIRED') continue;
+        total += 1;
+        byCustomer.set(redemption.customerId, (byCustomer.get(redemption.customerId) ?? 0) + 1);
+      }
+      return { total, byCustomer };
+    },
+    async redeem(input) {
+      const record: DiscountRedemptionRecord = { ...input, id: randomUUID(), createdAt: new Date() };
+      get().discountRedemptions.set(record.id, record);
+      return record;
+    },
+    async redemptionForOrder(tenantId, orderId) {
+      for (const redemption of get().discountRedemptions.values()) {
+        if (redemption.tenantId === tenantId && redemption.orderId === orderId) return redemption;
+      }
+      return null;
+    },
+    async usageForCodes(tenantId, discountIds) {
+      const wanted = new Set(discountIds);
+      const counts = new Map<string, number>();
+      for (const id of wanted) counts.set(id, 0);
+      for (const redemption of get().discountRedemptions.values()) {
+        if (redemption.tenantId !== tenantId || !wanted.has(redemption.discountId)) continue;
+        const order = get().orders.get(redemption.orderId);
+        if (!order || order.state === 'CANCELLED' || order.state === 'EXPIRED') continue;
+        counts.set(redemption.discountId, (counts.get(redemption.discountId) ?? 0) + 1);
+      }
+      return counts;
+    },
+  };
+
   const reporting: Repositories['reporting'] = {
     async capturedPayments(tenantId, from, to) {
       const inRange = (order: OrderRecord | undefined) =>
@@ -898,6 +987,7 @@ function buildRepositories(get: () => MemoryState): Repositories {
         .map((order) => ({
           orderId: order.id,
           customerId: order.customerId,
+          discountMinor: order.discountMinor,
           items: order.items.map((item) => ({
             productId: item.productId,
             sku: item.skuSnapshot,
@@ -1163,6 +1253,7 @@ function buildRepositories(get: () => MemoryState): Repositories {
     outbox,
     audit,
     notifications,
+    discounts,
   };
 }
 

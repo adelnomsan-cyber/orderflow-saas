@@ -2,6 +2,7 @@ import { canSeeFinancialFields, type Role } from '@orderflow/domain';
 import type {
   AuditRecord,
   CustomerRecord,
+  DiscountRecord,
   InventoryRecord,
   OrderRecord,
   PaymentRecord,
@@ -65,6 +66,22 @@ export const serializeWarehouse = (warehouse: WarehouseRecord) => ({
   isDefault: warehouse.isDefault,
 });
 
+export const serializeDiscount = (discount: DiscountRecord) => ({
+  id: discount.id,
+  code: discount.code,
+  kind: discount.kind,
+  percentBp: discount.percentBp,
+  amountMinor: discount.amountMinor?.toString() ?? null,
+  currency: discount.currency,
+  startsAt: iso(discount.startsAt),
+  endsAt: iso(discount.endsAt),
+  minOrderMinor: discount.minOrderMinor?.toString() ?? null,
+  usageLimit: discount.usageLimit,
+  perCustomerLimit: discount.perCustomerLimit,
+  active: discount.active,
+  createdAt: discount.createdAt.toISOString(),
+});
+
 /**
  * Order projection with a role-based allowlist (spec 02): totals are operational, the
  * payment block and refund detail are financial and only go to roles that may see them.
@@ -76,6 +93,9 @@ export const serializeOrder = (order: OrderRecord, role: Role) => {
     number: order.number,
     state: order.state,
     currency: order.currency,
+    subtotalMinor: order.subtotalMinor.toString(),
+    discountMinor: order.discountMinor.toString(),
+    discountCode: order.discountCode,
     totalMinor: order.totalMinor.toString(),
     version: order.version,
     customerId: order.customerId,

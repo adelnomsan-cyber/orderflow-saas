@@ -5,12 +5,16 @@ import {
   assertTransition,
   assertVersion,
   consumeStock,
+  DomainError,
+  fullPrice,
   lineTotalMinor,
   movementForRelease,
   movementForReservation,
   movementForShipment,
+  normalizeDiscountCode,
   notFound,
   planReservation,
+  priceOrder,
   releaseStock,
   reservationExpiresAt,
   reserveStock,
@@ -28,6 +32,7 @@ export interface CreateOrderInput {
   readonly customerId: string;
   readonly warehouseId?: string;
   readonly items: readonly { productId: string; quantity: number }[];
+  readonly discountCode?: string;
 }
 
 /**
@@ -89,9 +94,30 @@ export class OrderService {
         lineTotalMinor: lineTotalMinor(product.priceMinor, allocation.quantity),
       };
     });
-    const totalMinor = sumMinor(items.map((item) => item.lineTotalMinor));
+    const subtotalMinor = sumMinor(items.map((item) => item.lineTotalMinor));
     const now = new Date();
     const expiresAt = reservationExpiresAt(now, this.config.RESERVATION_TTL_SECONDS);
+
+    // A discount is priced inside the same transaction as the stock reservation and the order
+    // row: the code is locked, its usage counted, and the amount frozen on the order. If the
+    // code cannot be used the whole order fails, so there is no order with a half-applied price.
+    const discount = input.discountCode
+      ? await repos.discounts.lockByCode(ctx.tenantId, normalizeDiscountCode(input.discountCode))
+      : null;
+    const usage = discount
+      ? await repos.discounts.usage(ctx.tenantId, discount.id)
+      : { total: 0, byCustomer: new Map<string, number>() };
+    const priced = input.discountCode
+      ? priceOrder(subtotalMinor, discount, {
+          now,
+          subtotalMinor,
+          totalUsage: usage.total,
+          customerUsage: usage.byCustomer.get(input.customerId) ?? 0,
+        })
+      : fullPrice(subtotalMinor);
+    // A code that rounds to nothing (a 1-cent order at 1%) is not recorded as a redemption, so it
+    // does not consume a limited use for a discount nobody received.
+    const applied = priced.discountMinor > 0n ? discount : null;
 
     const order = await repos.orders.create({
       order: {
@@ -100,7 +126,10 @@ export class OrderService {
         warehouseId: warehouse.id,
         state: 'PENDING_PAYMENT',
         currency: ctx.tenantCurrency,
-        totalMinor,
+        subtotalMinor: priced.subtotalMinor,
+        discountMinor: priced.discountMinor,
+        discountCode: applied?.code ?? null,
+        totalMinor: priced.totalMinor,
         placedById: ctx.actorId,
         expiresAt,
         paidAt: null,
@@ -137,12 +166,26 @@ export class OrderService {
         expiresAt,
       })),
     );
+    if (applied) {
+      await repos.discounts.redeem({
+        tenantId: ctx.tenantId,
+        discountId: applied.id,
+        orderId: order.id,
+        customerId: input.customerId,
+        amountMinor: priced.discountMinor,
+      });
+    }
     await repos.outbox.append({
       tenantId: ctx.tenantId,
       eventType: 'order.created',
       aggregateType: 'order',
       aggregateId: order.id,
-      payload: { orderId: order.id, totalMinor: totalMinor.toString(), currency: order.currency },
+      payload: {
+        orderId: order.id,
+        totalMinor: priced.totalMinor.toString(),
+        discountMinor: priced.discountMinor.toString(),
+        currency: order.currency,
+      },
     });
     await writeAudit(repos, {
       tenantId: ctx.tenantId,
@@ -151,9 +194,77 @@ export class OrderService {
       entityType: 'order',
       entityId: order.id,
       requestId: ctx.requestId,
-      metadata: { totalMinor: totalMinor.toString(), items: items.length },
+      metadata: {
+        totalMinor: priced.totalMinor.toString(),
+        discountMinor: priced.discountMinor.toString(),
+        ...(applied ? { discountCode: applied.code } : {}),
+        items: items.length,
+      },
     });
     return order;
+  }
+
+  /**
+   * Applies a code to an order that was created without one. Only before any money moves: an
+   * order with a payment attempt in flight has an amount the provider already knows, and an order
+   * with a captured payment is a receipt. Repricing either of those would mean charging an amount
+   * the customer never agreed to, so both are refused rather than adjusted.
+   */
+  async applyDiscount(repos: Repositories, ctx: TenantContext, orderId: string, code: string): Promise<OrderRecord> {
+    assertCan(ctx.role, 'orders.write');
+    const order = await repos.orders.findById(ctx.tenantId, orderId);
+    if (!order) throw notFound('Order not found');
+    if (order.state !== 'PENDING_PAYMENT') {
+      throw new DomainError('INVALID_STATE_TRANSITION', 'A discount can only be applied before the order is paid', {
+        state: order.state,
+      });
+    }
+    const existing = await repos.discounts.redemptionForOrder(ctx.tenantId, orderId);
+    if (existing || order.discountMinor > 0n) {
+      throw new DomainError('DISCOUNT_ALREADY_APPLIED', 'This order already has a discount; codes do not stack');
+    }
+    const payments = await repos.payments.listByOrder(ctx.tenantId, orderId);
+    if (payments.length > 0) {
+      throw new DomainError('INVALID_STATE_TRANSITION', 'A payment attempt is already in progress for this order');
+    }
+
+    const rule = await repos.discounts.lockByCode(ctx.tenantId, normalizeDiscountCode(code));
+    const usage = rule ? await repos.discounts.usage(ctx.tenantId, rule.id) : { total: 0, byCustomer: new Map<string, number>() };
+    const now = new Date();
+    const priced = priceOrder(order.subtotalMinor, rule, {
+      now,
+      subtotalMinor: order.subtotalMinor,
+      totalUsage: usage.total,
+      customerUsage: usage.byCustomer.get(order.customerId) ?? 0,
+    });
+    if (priced.discountMinor === 0n || !rule) {
+      throw new DomainError('VALIDATION_FAILED', 'That code takes nothing off this order');
+    }
+
+    const updated = await repos.orders.update(ctx.tenantId, orderId, {
+      subtotalMinor: priced.subtotalMinor,
+      discountMinor: priced.discountMinor,
+      discountCode: rule.code,
+      totalMinor: priced.totalMinor,
+      version: order.version + 1,
+    });
+    await repos.discounts.redeem({
+      tenantId: ctx.tenantId,
+      discountId: rule.id,
+      orderId,
+      customerId: order.customerId,
+      amountMinor: priced.discountMinor,
+    });
+    await writeAudit(repos, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.actorId,
+      action: 'order.discount.apply',
+      entityType: 'order',
+      entityId: orderId,
+      requestId: ctx.requestId,
+      metadata: { discountCode: rule.code, discountMinor: priced.discountMinor.toString() },
+    });
+    return updated;
   }
 
   async get(repos: Repositories, ctx: TenantContext, id: string): Promise<OrderRecord> {

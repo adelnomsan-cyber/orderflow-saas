@@ -10,3 +10,4 @@ export * from './reservations';
 export * from './roles';
 export * from './totp';
 export * from './analytics';
+export * from './discounts';

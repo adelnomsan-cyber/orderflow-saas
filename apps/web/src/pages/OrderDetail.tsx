@@ -66,14 +66,31 @@ export function OrderDetailPage() {
   return (
     <div className="space-y-4">
       <button type="button" className="text-sm text-brand-strong" onClick={() => navigate(-1)}>
-        ← Back
+        <span aria-hidden className="inline-block rtl:rotate-180">←</span> {t('common.back')}
       </button>
 
       <Card className="space-y-2">
         <div className="flex items-center justify-between">
-          <h1 className="text-lg font-semibold">{t('orders.number')} #{data.number}</h1>
+          <h1 className="text-lg font-semibold">
+            {t('orders.number')} <span dir="ltr">#{data.number}</span>
+          </h1>
           <Badge value={data.state} />
         </div>
+        {data.discountMinor !== '0' ? (
+          <div data-testid="discount-line" className="space-y-1 border-b border-line pb-2">
+            <div className="flex justify-between text-xs text-muted">
+              <span>{t('discounts.subtotal')}</span>
+              <span>{money(data.subtotalMinor, data.currency)}</span>
+            </div>
+            <div className="flex justify-between text-xs text-emerald-700 dark:text-emerald-300">
+              <span>
+                {t('discounts.applied')} {data.discountCode ? `· ${data.discountCode}` : ''}
+              </span>
+              {/* An LTR island: in Arabic a leading minus sign otherwise jumps to the end. */}
+              <span dir="ltr">-{money(data.discountMinor, data.currency)}</span>
+            </div>
+          </div>
+        ) : null}
         <p className="text-2xl font-semibold">{money(data.totalMinor, data.currency)}</p>
         <p className="text-xs text-muted">
           {t('orders.createdAt', { date: formatDateTime(data.createdAt) })}
@@ -150,12 +167,12 @@ export function OrderDetailPage() {
         {can('refunds.write') && payment?.status === 'CAPTURED' ? (
           <Card className="space-y-2">
             <Field
-              label={`Refund amount (${data.currency})`}
+              label={t('orders.refundAmount', { currency: data.currency })}
               name="refund"
               inputMode="decimal"
               value={refundAmount}
               onChange={(event) => setRefundAmount(event.target.value)}
-              hint="A full refund cancels a paid order through the refund workflow."
+              hint={t('orders.refundHint')}
             />
             <Button variant="ghost" className="w-full" disabled={!refundAmount || refund.isPending} onClick={() => refund.mutate()}>
               {refund.isPending ? t('common.refunding') : t('orders.refund')}

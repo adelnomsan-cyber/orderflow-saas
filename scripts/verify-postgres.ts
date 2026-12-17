@@ -183,6 +183,67 @@ async function main(): Promise<void> {
     const audit = await request(app).get(`/api/v1/tenants/${tenantId}/audit-logs?limit=50`).set(auth).expect(200);
     assert(audit.body.items.length >= 6, `audit trail has ${audit.body.items.length} entries`);
 
+    log('discounts on real PostgreSQL');
+    const code = await request(app)
+      .post(`/api/v1/tenants/${tenantId}/discounts`)
+      .set(auth)
+      .send({ code: 'PG-TEN', kind: 'PERCENTAGE', percent: 10, usageLimit: 1 })
+      .expect(201);
+    assert(code.body.percentBp === 1000, `10% is stored as 1000 basis points (got ${code.body.percentBp})`);
+    const duplicate = await request(app)
+      .post(`/api/v1/tenants/${tenantId}/discounts`)
+      .set(auth)
+      .send({ code: 'pg-ten', kind: 'PERCENTAGE', percent: 20 });
+    assert(duplicate.status === 409, 'a duplicate code is refused case-insensitively');
+
+    // The earlier journey sold the last unit, so restock before ordering against the code.
+    await request(app)
+      .post(`/api/v1/tenants/${tenantId}/inventory/adjustments`)
+      .set(auth)
+      .send({ productId: product.body.id, warehouseId, onHandDelta: 10, reason: 'restock for discounts' })
+      .expect(201);
+
+    const discounted = await request(app)
+      .post(`/api/v1/tenants/${tenantId}/orders`)
+      .set(auth)
+      .send({
+        customerId: customer.body.id,
+        items: [{ productId: product.body.id, quantity: 4 }],
+        discountCode: 'pg-ten',
+      })
+      .expect(201);
+    assert(
+      discounted.body.subtotalMinor === '10000' && discounted.body.discountMinor === '1000' && discounted.body.totalMinor === '9000',
+      `the order is repriced by the code (${discounted.body.subtotalMinor}/${discounted.body.discountMinor}/${discounted.body.totalMinor})`,
+    );
+    const discountedPayment = await request(app)
+      .post(`/api/v1/tenants/${tenantId}/orders/${discounted.body.id}/payments`)
+      .set(auth)
+      .send({ outcome: 'SUCCESS' })
+      .expect(201);
+    assert(discountedPayment.body.amountMinor === '9000', 'the capture follows the discounted total');
+
+    const exhausted = await request(app)
+      .post(`/api/v1/tenants/${tenantId}/orders`)
+      .set(auth)
+      .send({ customerId: customer.body.id, items: [{ productId: product.body.id, quantity: 1 }], discountCode: 'PG-TEN' });
+    assert(
+      exhausted.status === 409 && exhausted.body.error.code === 'DISCOUNT_EXHAUSTED',
+      `the single permitted use is enforced (got ${exhausted.status}/${exhausted.body.error?.code})`,
+    );
+
+    const discountList = await request(app).get(`/api/v1/tenants/${tenantId}/discounts`).set(auth).expect(200);
+    assert(
+      discountList.body.items.length === 1 && discountList.body.items[0].usage === 1,
+      `the management list counts the live redemption (got ${JSON.stringify(discountList.body.items.map((d: { usage: number }) => d.usage))})`,
+    );
+
+    const discountedReport = await request(app).get(`/api/v1/tenants/${tenantId}/reports/sales`).set(auth).expect(200);
+    assert(
+      discountedReport.body.capturedMinor === '11500' && discountedReport.body.discountMinor === '1000',
+      `the sales report carries the discount (captured ${discountedReport.body.capturedMinor}, discount ${discountedReport.body.discountMinor})`,
+    );
+
     log('tenant isolation');
     const other = await request(app).post('/api/v1/auth/register').send({ email: 'other@verify.example', password, displayName: 'Other' });
     await request(app).post('/api/v1/auth/verify-email').send({ token: other.body.devVerificationToken }).expect(204);

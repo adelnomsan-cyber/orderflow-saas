@@ -6,6 +6,7 @@ import { t } from './lib/i18n';
 import { AnalyticsPage } from './pages/Analytics';
 import { AuditPage } from './pages/Audit';
 import { DashboardPage } from './pages/Dashboard';
+import { DiscountsPage } from './pages/Discounts';
 import { InventoryPage } from './pages/Inventory';
 import { LoginPage } from './pages/Login';
 import { MorePage } from './pages/More';
@@ -48,6 +49,7 @@ export function App() {
         <Route path="/team" element={<TeamPage />} />
         <Route path="/audit" element={<AuditPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
+        <Route path="/discounts" element={<DiscountsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

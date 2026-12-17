@@ -18,11 +18,20 @@ const COMBOS = [
   { name: 'light-ar', theme: 'light', language: 'ar' },
   { name: 'dark-ar', theme: 'dark', language: 'ar' },
 ];
-const PAGES = [
+const PAGES: { name: string; path?: string; pick?: string; ready: string }[] = [
   { name: 'dashboard', path: '/', ready: 'document.body.innerText.length > 40' },
   { name: 'orders', path: '/orders', ready: 'document.querySelector(\'a[href^="/orders/"]\') !== null' },
   { name: 'settings', path: '/settings', ready: 'document.body.innerText.includes("English")' },
   { name: 'analytics', path: '/analytics', ready: 'document.querySelector(\'[role="img"]\') !== null' },
+  { name: 'discounts', path: '/discounts', ready: 'document.querySelector(\'[data-testid="discount-code"]\') !== null' },
+  {
+    // Walk the order list until a receipt with a discount line turns up: the demo seed gives one
+    // order a code, and the list is newest first, so the position is not fixed.
+    name: 'order-discount',
+    path: '/orders',
+    pick: 'document.querySelector(\'[data-testid="discount-line"]\') !== null',
+    ready: 'document.querySelector(\'[data-testid="discount-line"]\') !== null',
+  },
 ];
 
 async function main(): Promise<void> {
@@ -55,6 +64,21 @@ async function main(): Promise<void> {
 
     for (const target of PAGES) {
       await page.goto(`${BASE}${target.path}`, { waitUntil: 'networkidle0' });
+      if (target.pick) {
+        const hrefs = (await page.evaluate(
+          '[...document.querySelectorAll(\'a[href^="/orders/"]\')].map((a) => a.getAttribute("href"))',
+        )) as (string | null)[];
+        let found = false;
+        for (const href of hrefs) {
+          if (!href) continue;
+          await page.goto(`${BASE}${href}`, { waitUntil: 'networkidle0' });
+          if (await page.evaluate(target.pick)) {
+            found = true;
+            break;
+          }
+        }
+        if (!found) throw new Error(`${target.name}: no order showed a discount line`);
+      }
       await page.waitForFunction(target.ready, { timeout: 30000 });
       await new Promise((resolve) => setTimeout(resolve, 600));
       await page.screenshot({ path: `${OUT}/${combo.name}-${target.name}.png` });

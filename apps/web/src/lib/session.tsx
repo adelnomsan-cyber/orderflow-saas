@@ -32,11 +32,13 @@ export type Capability =
   | 'refunds.write'
   | 'reports.financial.read'
   | 'members.write'
-  | 'audit.read';
+  | 'audit.read'
+  | 'discounts.read'
+  | 'discounts.write';
 
 const MATRIX: Record<Role, Capability[]> = {
-  OWNER: ['products.write', 'customers.write', 'orders.write', 'orders.fulfill', 'inventory.write', 'refunds.write', 'reports.financial.read', 'members.write', 'audit.read'],
-  MANAGER: ['products.write', 'customers.write', 'orders.write', 'orders.fulfill', 'inventory.write', 'refunds.write', 'reports.financial.read', 'audit.read'],
+  OWNER: ['products.write', 'customers.write', 'orders.write', 'orders.fulfill', 'inventory.write', 'refunds.write', 'reports.financial.read', 'members.write', 'audit.read', 'discounts.read', 'discounts.write'],
+  MANAGER: ['products.write', 'customers.write', 'orders.write', 'orders.fulfill', 'inventory.write', 'refunds.write', 'reports.financial.read', 'audit.read', 'discounts.read', 'discounts.write'],
   STAFF: ['orders.write', 'orders.fulfill', 'inventory.write'],
   VIEWER: [],
 };

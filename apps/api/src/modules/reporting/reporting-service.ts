@@ -1,4 +1,5 @@
 import {
+  allocateDiscount,
   assertCan,
   averageOrderMinor,
   canSeeFinancialFields,
@@ -20,6 +21,8 @@ export interface SalesReport {
   readonly currency: string;
   readonly capturedMinor: string;
   readonly refundedMinor: string;
+  /** Discounts granted on the paid orders in the range: captured + this is what was charged gross. */
+  readonly discountMinor: string;
   readonly netMinor: string;
   readonly ordersPaid: number;
   readonly daily: readonly { date: string; netMinor: string }[];
@@ -32,6 +35,8 @@ export interface AnalyticsReport {
   readonly revenue: {
     readonly capturedMinor: string;
     readonly refundedMinor: string;
+    /** Discounts granted on the paid orders in the range. */
+    readonly discountMinor: string;
     readonly netMinor: string;
     readonly ordersPaid: number;
     readonly averageOrderMinor: string | null;
@@ -51,7 +56,12 @@ export interface AnalyticsReport {
 export class ReportingService {
   async sales(repos: Repositories, ctx: TenantContext, from: Date, to: Date): Promise<SalesReport> {
     assertCan(ctx.role, 'reports.financial.read');
-    const { capturedMinor, refundedMinor, ordersPaid, money } = await this.period(repos, ctx.tenantId, from, to);
+    const { capturedMinor, refundedMinor, discountMinor, ordersPaid, money } = await this.period(
+      repos,
+      ctx.tenantId,
+      from,
+      to,
+    );
     const daily = new Map<string, bigint>();
     for (const line of money) {
       const day = line.date.slice(0, 10);
@@ -63,6 +73,7 @@ export class ReportingService {
       currency: ctx.tenantCurrency,
       capturedMinor: capturedMinor.toString(),
       refundedMinor: refundedMinor.toString(),
+      discountMinor: discountMinor.toString(),
       netMinor: (capturedMinor - refundedMinor).toString(),
       ordersPaid,
       daily: [...daily.entries()]
@@ -95,19 +106,28 @@ export class ReportingService {
     }
     const perCustomer = new Map<string, number>();
     const sold: SoldLine[] = [];
+    let discountMinor = 0n;
     for (const order of paidOrders) {
       perCustomer.set(order.customerId, (perCustomer.get(order.customerId) ?? 0) + 1);
-      for (const item of order.items) {
+      discountMinor += order.discountMinor;
+      // Product revenue is what was actually paid for the line, so an order-level discount is
+      // spread across its lines by largest remainder. Summed back up, the lines equal the money
+      // that was captured, which is the check that keeps the two reports agreeing.
+      const shares = allocateDiscount(
+        order.items.map((item) => ({ amountMinor: item.revenueMinor })),
+        order.discountMinor,
+      );
+      order.items.forEach((item, index) => {
         sold.push({
           productId: item.productId,
           sku: item.sku,
           name: item.name,
           quantity: item.quantity,
-          revenueMinor: item.revenueMinor,
+          revenueMinor: item.revenueMinor - (shares[index] ?? 0n),
         });
-      }
+      });
     }
-    return { capturedMinor, refundedMinor, ordersPaid: paidOrders.length, money, sold, perCustomer };
+    return { capturedMinor, refundedMinor, discountMinor, ordersPaid: paidOrders.length, money, sold, perCustomer };
   }
 
   /**
@@ -137,6 +157,7 @@ export class ReportingService {
       revenue: {
         capturedMinor: current.capturedMinor.toString(),
         refundedMinor: current.refundedMinor.toString(),
+        discountMinor: current.discountMinor.toString(),
         netMinor: net.toString(),
         ordersPaid: current.ordersPaid,
         averageOrderMinor: averageOrderMinor(current.capturedMinor, current.ordersPaid)?.toString() ?? null,

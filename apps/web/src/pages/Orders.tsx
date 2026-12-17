@@ -20,6 +20,7 @@ export function OrdersPage() {
   const [productId, setProductId] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [newCustomer, setNewCustomer] = useState('');
+  const [discountCode, setDiscountCode] = useState('');
   const [error, setError] = useState<unknown>(null);
 
   const orders = useQuery({
@@ -52,10 +53,15 @@ export function OrdersPage() {
     mutationFn: () =>
       api<Order>(`/tenants/${tenantId}/orders`, {
         method: 'POST',
-        body: { customerId, items: [{ productId, quantity: Number(quantity) }] },
+        body: {
+          customerId,
+          items: [{ productId, quantity: Number(quantity) }],
+          ...(discountCode.trim() ? { discountCode: discountCode.trim() } : {}),
+        },
       }),
     onSuccess: async () => {
       setShowForm(false);
+      setDiscountCode('');
       setError(null);
       await queryClient.invalidateQueries({ queryKey: ['orders', tenantId] });
       await queryClient.invalidateQueries({ queryKey: ['inventory', tenantId] });
@@ -99,7 +105,7 @@ export function OrdersPage() {
               <Field label={t('orders.newCustomer')} name="newCustomer" value={newCustomer} onChange={(event) => setNewCustomer(event.target.value)} />
             </div>
             <Button variant="ghost" className="mt-6" disabled={!newCustomer || addCustomer.isPending} onClick={() => addCustomer.mutate()}>
-              Add
+              {t('common.add')}
             </Button>
           </div>
           <Select label={t('common.product')} value={productId} onChange={(event) => setProductId(event.target.value)}>
@@ -111,6 +117,14 @@ export function OrdersPage() {
             ))}
           </Select>
           <Field label={t('common.quantity')} name="quantity" inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+          <Field
+            label={t('discounts.codeAtOrder')}
+            hint={t('discounts.codeHint')}
+            name="discountCode"
+            placeholder={t('discounts.codePlaceholder')}
+            value={discountCode}
+            onChange={(event) => setDiscountCode(event.target.value.toUpperCase())}
+          />
           <ErrorNote error={error} />
           <Button className="w-full" disabled={createOrder.isPending || !customerId || !productId} onClick={() => createOrder.mutate()}>
             {createOrder.isPending ? t('common.creating') : t('orders.createReserve')}

@@ -66,11 +66,31 @@ export interface OrderItem {
   lineTotalMinor: string;
 }
 
+export interface Discount {
+  id: string;
+  code: string;
+  kind: 'PERCENTAGE' | 'FIXED_AMOUNT';
+  percentBp: number | null;
+  amountMinor: string | null;
+  currency: string;
+  startsAt: string | null;
+  endsAt: string | null;
+  minOrderMinor: string | null;
+  usageLimit: number | null;
+  perCustomerLimit: number | null;
+  active: boolean;
+  createdAt: string;
+  usage: number;
+}
+
 export interface Order {
   id: string;
   number: number;
   state: OrderState;
   currency: string;
+  subtotalMinor: string;
+  discountMinor: string;
+  discountCode: string | null;
   totalMinor: string;
   version: number;
   customerId: string;

@@ -16,6 +16,8 @@ import type {
   AuditRecord,
   CategoryRecord,
   CustomerRecord,
+  DiscountRecord,
+  DiscountRedemptionRecord,
   IdempotencyRecord,
   InvitationRecord,
   InventoryRecord,
@@ -553,6 +555,85 @@ function buildRepositories(db: Db): Repositories {
    * that was placed in the window, so a retry or a late capture cannot move revenue between
    * periods.
    */
+  const discounts: Repositories['discounts'] = {
+    async create(input) {
+      try {
+        return (await db.discount.create({ data: input })) as DiscountRecord;
+      } catch (error) {
+        if (isUniqueViolation(error)) throw conflict('That discount code already exists');
+        throw error;
+      }
+    },
+    findById: (tenantId, id) => db.discount.findUnique({ where: { tenantId_id: { tenantId, id } } }) as Promise<DiscountRecord | null>,
+    findByCode: (tenantId, normalizedCode) =>
+      db.discount.findUnique({ where: { tenantId_normalizedCode: { tenantId, normalizedCode } } }) as Promise<DiscountRecord | null>,
+    async lockByCode(tenantId, normalizedCode) {
+      // FOR UPDATE: the usage-limit check and the redemption that follows it must not interleave
+      // with another order using the same code, or the last use can be sold twice.
+      const rows = await db.$queryRaw<{ id: string }[]>(
+        Prisma.sql`SELECT id FROM discounts WHERE tenant_id = ${tenantId}::uuid AND normalized_code = ${normalizedCode} FOR UPDATE`,
+      );
+      const id = rows[0]?.id;
+      if (!id) return null;
+      return db.discount.findUnique({ where: { tenantId_id: { tenantId, id } } }) as Promise<DiscountRecord | null>;
+    },
+    async list(tenantId, filter) {
+      const rows = (await db.discount.findMany({
+        where: { tenantId, ...(filter.active === undefined ? {} : { active: filter.active }), ...cursorWhere(filter.cursor) },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: filter.limit + 1,
+      })) as DiscountRecord[];
+      return pageOf(rows, filter.limit);
+    },
+    async update(tenantId, id, patch) {
+      const existing = await db.discount.findUnique({ where: { tenantId_id: { tenantId, id } } });
+      if (!existing) throw notFound('Discount not found');
+      return (await db.discount.update({ where: { tenantId_id: { tenantId, id } }, data: patch })) as DiscountRecord;
+    },
+    async usage(tenantId, discountId) {
+      const rows = await db.$queryRaw<{ customer_id: string; redemptions: bigint | number }[]>(
+        Prisma.sql`
+          SELECT r.customer_id, COUNT(*)::bigint AS redemptions
+          FROM discount_redemptions r
+          JOIN orders o ON o.tenant_id = r.tenant_id AND o.id = r.order_id
+          WHERE r.tenant_id = ${tenantId}::uuid
+            AND r.discount_id = ${discountId}::uuid
+            AND o.state NOT IN ('CANCELLED', 'EXPIRED')
+          GROUP BY r.customer_id
+        `,
+      );
+      const byCustomer = new Map<string, number>();
+      let total = 0;
+      for (const row of rows) {
+        const count = Number(row.redemptions);
+        byCustomer.set(row.customer_id, count);
+        total += count;
+      }
+      return { total, byCustomer };
+    },
+    redeem: (input) => db.discountRedemption.create({ data: input }) as Promise<DiscountRedemptionRecord>,
+    redemptionForOrder: (tenantId, orderId) =>
+      db.discountRedemption.findUnique({ where: { tenantId_orderId: { tenantId, orderId } } }) as Promise<DiscountRedemptionRecord | null>,
+    async usageForCodes(tenantId, discountIds) {
+      const counts = new Map<string, number>();
+      if (discountIds.length === 0) return counts;
+      for (const id of discountIds) counts.set(id, 0);
+      const rows = await db.$queryRaw<{ discount_id: string; redemptions: bigint | number }[]>(
+        Prisma.sql`
+          SELECT r.discount_id, COUNT(*)::bigint AS redemptions
+          FROM discount_redemptions r
+          JOIN orders o ON o.tenant_id = r.tenant_id AND o.id = r.order_id
+          WHERE r.tenant_id = ${tenantId}::uuid
+            AND r.discount_id = ANY(${Prisma.sql`ARRAY[${Prisma.join(discountIds.map((id) => Prisma.sql`${id}::uuid`))}]`})
+            AND o.state NOT IN ('CANCELLED', 'EXPIRED')
+          GROUP BY r.discount_id
+        `,
+      );
+      for (const row of rows) counts.set(row.discount_id, Number(row.redemptions));
+      return counts;
+    },
+  };
+
   const reporting: Repositories['reporting'] = {
     async capturedPayments(tenantId, from, to) {
       const rows = await db.payment.findMany({
@@ -598,6 +679,7 @@ function buildRepositories(db: Db): Repositories {
         select: {
           id: true,
           customerId: true,
+          discountMinor: true,
           items: {
             select: { productId: true, quantity: true, skuSnapshot: true, nameSnapshot: true, lineTotalMinor: true },
           },
@@ -606,6 +688,7 @@ function buildRepositories(db: Db): Repositories {
       return rows.map((row) => ({
         orderId: row.id,
         customerId: row.customerId,
+        discountMinor: row.discountMinor,
         items: row.items.map((item) => ({
           productId: item.productId,
           sku: item.skuSnapshot,
@@ -827,5 +910,6 @@ function buildRepositories(db: Db): Repositories {
     outbox,
     audit,
     notifications,
+    discounts,
   };
 }

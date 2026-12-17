@@ -52,6 +52,29 @@ export async function seedDemo(store: Store, log: (message: string) => void): Pr
     const customers = await store.transaction((repos) => repos.customers.list(tenant.id, { limit: 1 }), { tenantId: tenant.id });
     const products = await store.transaction((repos) => repos.products.list(tenant.id, { limit: 3 }), { tenantId: tenant.id });
     const customerId = customers.items[0]?.id;
+    // One live code and one used code, so the discounts screen and a discounted order have
+    // something real in them on a cold start.
+    await store.transaction(
+      (repos) =>
+        container.discountService.create(repos, ctx, {
+          code: 'WELCOME10',
+          kind: 'PERCENTAGE',
+          percent: 10,
+          minOrderMinor: '1000',
+          usageLimit: 100,
+        }),
+      { tenantId: tenant.id },
+    );
+    await store.transaction(
+      (repos) =>
+        container.discountService.create(repos, ctx, {
+          code: 'SUMMER-25',
+          kind: 'PERCENTAGE',
+          percent: 25,
+          endsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+        }),
+      { tenantId: tenant.id },
+    );
     if (customerId && products.items.length > 0) {
       const path: ('PAID' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED')[] = ['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'];
       for (const [index, target] of path.entries()) {
@@ -60,7 +83,10 @@ export async function seedDemo(store: Store, log: (message: string) => void): Pr
           (repos) =>
             container.orderService.create(repos, ctx, {
               customerId,
-              items: [{ productId: product.id, quantity: 1 }],
+              items: [{ productId: product.id, quantity: 2 }],
+              // The first order carries a code, so a receipt with a discount line is visible
+              // in the demo without anyone having to create one first.
+              ...(index === 0 ? { discountCode: 'WELCOME10' } : {}),
             }),
           { tenantId: tenant.id },
         );

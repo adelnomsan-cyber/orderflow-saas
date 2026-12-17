@@ -9,6 +9,8 @@ import type {
   CustomerRecord,
   IdempotencyRecord,
   InvitationRecord,
+  DiscountRecord,
+  DiscountRedemptionRecord,
   InventoryRecord,
   MembershipRecord,
   MembershipStatus,
@@ -229,7 +231,17 @@ export interface OrderRepository {
     patch: Partial<
       Pick<
         OrderRecord,
-        'state' | 'version' | 'paidAt' | 'shippedAt' | 'deliveredAt' | 'closedAt' | 'expiresAt'
+        | 'state'
+        | 'version'
+        | 'paidAt'
+        | 'shippedAt'
+        | 'deliveredAt'
+        | 'closedAt'
+        | 'expiresAt'
+        | 'subtotalMinor'
+        | 'discountMinor'
+        | 'discountCode'
+        | 'totalMinor'
       >
     >,
   ): Promise<OrderRecord>;
@@ -402,6 +414,7 @@ export interface ReportSoldLine {
 export interface ReportOrderLines {
   readonly orderId: string;
   readonly customerId: string;
+  readonly discountMinor: bigint;
   readonly items: readonly ReportSoldLine[];
 }
 
@@ -431,6 +444,59 @@ export interface ReportingRepository {
   inventoryValue(tenantId: string): Promise<ReportInventoryValue>;
 }
 
+export interface DiscountUsage {
+  /** Redemptions on live orders: everything except CANCELLED and EXPIRED. */
+  readonly total: number;
+  /** The same count, per customer. */
+  readonly byCustomer: ReadonlyMap<string, number>;
+}
+
+export interface DiscountRepository {
+  create(input: {
+    tenantId: string;
+    code: string;
+    normalizedCode: string;
+    kind: 'PERCENTAGE' | 'FIXED_AMOUNT';
+    percentBp: number | null;
+    amountMinor: bigint | null;
+    currency: string;
+    startsAt: Date | null;
+    endsAt: Date | null;
+    minOrderMinor: bigint | null;
+    usageLimit: number | null;
+    perCustomerLimit: number | null;
+    active: boolean;
+    createdById: string | null;
+  }): Promise<DiscountRecord>;
+  findById(tenantId: string, id: string): Promise<DiscountRecord | null>;
+  findByCode(tenantId: string, normalizedCode: string): Promise<DiscountRecord | null>;
+  /**
+   * Reads the row and holds it for the rest of the transaction, so two orders created at the same
+   * moment cannot both pass a usage-limit check and then both redeem the last use.
+   */
+  lockByCode(tenantId: string, normalizedCode: string): Promise<DiscountRecord | null>;
+  list(
+    tenantId: string,
+    filter: { active?: boolean; limit: number; cursor?: string },
+  ): Promise<Page<DiscountRecord>>;
+  update(
+    tenantId: string,
+    id: string,
+    patch: Partial<Pick<DiscountRecord, 'active' | 'endsAt' | 'usageLimit' | 'perCustomerLimit' | 'minOrderMinor'>>,
+  ): Promise<DiscountRecord>;
+  usage(tenantId: string, discountId: string): Promise<DiscountUsage>;
+  redeem(input: {
+    tenantId: string;
+    discountId: string;
+    orderId: string;
+    customerId: string;
+    amountMinor: bigint;
+  }): Promise<DiscountRedemptionRecord>;
+  redemptionForOrder(tenantId: string, orderId: string): Promise<DiscountRedemptionRecord | null>;
+  /** Redemptions on live orders for several codes at once, for the management list. */
+  usageForCodes(tenantId: string, discountIds: readonly string[]): Promise<Map<string, number>>;
+}
+
 export interface Repositories {
   users: UserRepository;
   sessions: SessionRepository;
@@ -449,6 +515,7 @@ export interface Repositories {
   payments: PaymentRepository;
   refunds: RefundRepository;
   reporting: ReportingRepository;
+  discounts: DiscountRepository;
   shipments: ShipmentRepository;
   webhooks: WebhookRepository;
   idempotency: IdempotencyRepository;

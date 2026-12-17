@@ -4,6 +4,8 @@ import {
   adjustStockBody,
   createCategoryBody,
   createCustomerBody,
+  applyDiscountBody,
+  createDiscountBody,
   createOrderBody,
   createPaymentBody,
   createProductBody,
@@ -11,12 +13,14 @@ import {
   createTenantBody,
   createWarehouseBody,
   inviteMemberBody,
+  listDiscountsQuery,
   listInventoryQuery,
   listOrdersQuery,
   listProductsQuery,
   transferStockBody,
   transitionBody,
   updateCustomerBody,
+  updateDiscountBody,
   updateMemberBody,
   updateProductBody,
   orderStateEnum,
@@ -28,6 +32,7 @@ import {
   serializeCustomer,
   serializeInventory,
   serializeMovement,
+  serializeDiscount,
   serializeOrder,
   serializePayment,
   serializeProduct,
@@ -405,6 +410,45 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
   scoped.get('/reports/stock', requireCapability('inventory.read'), async (req, res) => {
     const query = parse(reportQuery, req.query, 'query');
     res.json(await container.reportingService.stock(store.repos, tenantContext(req), normalizeLimit(query.limit)));
+  });
+
+  scoped.post('/orders/:orderId/discount', requireCapability('orders.write'), async (req, res) => {
+    const body = parse(applyDiscountBody, req.body);
+    const ctx = tenantContext(req);
+    const order = await tx(req, (repos) =>
+      container.orderService.applyDiscount(repos, ctx, req.params.orderId as string, body.code),
+    );
+    res.json(serializeOrder(order, ctx.role));
+  });
+
+  scoped.post('/discounts', requireCapability('discounts.write'), async (req, res) => {
+    const body = parse(createDiscountBody, req.body);
+    const ctx = tenantContext(req);
+    const discount = await tx(req, (repos) => container.discountService.create(repos, ctx, body));
+    res.status(201).json(serializeDiscount(discount));
+  });
+
+  scoped.get('/discounts', requireCapability('discounts.read'), async (req, res) => {
+    const query = parse(listDiscountsQuery, req.query, 'query');
+    const ctx = tenantContext(req);
+    const page = await container.discountService.list(store.repos, ctx, {
+      ...(query.active === undefined ? {} : { active: query.active === 'true' }),
+      limit: normalizeLimit(query.limit),
+      ...(query.cursor ? { cursor: query.cursor } : {}),
+    });
+    res.json({
+      items: page.items.map((item) => ({ ...serializeDiscount(item.discount), usage: item.usage })),
+      nextCursor: page.nextCursor,
+    });
+  });
+
+  scoped.patch('/discounts/:discountId', requireCapability('discounts.write'), async (req, res) => {
+    const body = parse(updateDiscountBody, req.body);
+    const ctx = tenantContext(req);
+    const discount = await tx(req, (repos) =>
+      container.discountService.update(repos, ctx, req.params.discountId as string, body),
+    );
+    res.json(serializeDiscount(discount));
   });
 
   scoped.get('/reports/analytics', requireCapability('reports.financial.read'), async (req, res) => {

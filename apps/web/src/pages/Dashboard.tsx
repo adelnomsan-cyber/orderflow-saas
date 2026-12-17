@@ -86,7 +86,7 @@ export function DashboardPage() {
             {data.lowStock.map((row) => (
               <Card key={`${row.warehouseId}-${row.productId}`} className="flex items-center justify-between">
                 <span className="text-sm">{nameOf(row.productId)}</span>
-                <span className="text-sm font-semibold text-amber-700">{row.available} left</span>
+                <span className="text-sm font-semibold text-amber-700">{t('dashboard.left', { count: row.available })}</span>
               </Card>
             ))}
           </div>

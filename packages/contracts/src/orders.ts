@@ -11,6 +11,8 @@ export const orderStateEnum = z.enum([
   'EXPIRED',
 ]);
 
+export const discountCode = z.string().trim().min(2).max(32);
+
 export const createOrderBody = z.object({
   customerId: uuid,
   warehouseId: uuid.optional(),
@@ -18,7 +20,11 @@ export const createOrderBody = z.object({
     .array(z.object({ productId: uuid, quantity: z.number().int().min(1).max(10_000) }))
     .min(1)
     .max(100),
+  /** Optional discount code, applied inside the same transaction as the stock reservation. */
+  discountCode: discountCode.optional(),
 });
+
+export const applyDiscountBody = z.object({ code: discountCode });
 
 export const listOrdersQuery = z.object({
   state: orderStateEnum.optional(),

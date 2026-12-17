@@ -43,6 +43,20 @@ components:
       in: header
       schema: { type: string, minLength: 8, maxLength: 200 }
   schemas:
+    DiscountCreate:
+      type: object
+      required: [code, kind]
+      properties:
+        code: { type: string, example: SPRING25 }
+        kind: { type: string, enum: [PERCENTAGE, FIXED_AMOUNT] }
+        percent: { type: number, minimum: 0.01, maximum: 100 }
+        amountMinor: { type: string, example: '500' }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        minOrderMinor: { type: string }
+        usageLimit: { type: integer, minimum: 1 }
+        perCustomerLimit: { type: integer, minimum: 1 }
+        active: { type: boolean }
     Error:
       type: object
       required: [error]
@@ -530,6 +544,104 @@ paths:
       responses:
         '200': { description: Accepted, or already accepted duplicate }
         '401': { description: Invalid signature or stale timestamp }
+  /tenants/{tenantId}/reports/analytics:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+    get:
+      tags: [Reporting]
+      summary: Revenue against the previous period, daily series, top products, repeat customers, stock value
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200': { description: OK }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Validation' }
+  /tenants/{tenantId}/discounts:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+    get:
+      tags: [Discounts]
+      summary: List discount codes with how many live orders used them
+      parameters:
+        - name: active
+          in: query
+          schema: { type: string, enum: ['true', 'false'] }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: OK }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Discounts]
+      summary: Create a discount code (percentage in basis points on the server, fixed amount in minor units)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DiscountCreate' }
+      responses:
+        '201': { description: Created }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: That code already exists in this tenant }
+        '422': { $ref: '#/components/responses/Validation' }
+  /tenants/{tenantId}/discounts/{discountId}:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: discountId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Discounts]
+      summary: Activate or deactivate a code, or change its limits. The value itself is immutable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                active: { type: boolean }
+                endsAt: { type: string, format: date-time, nullable: true }
+                minOrderMinor: { type: string, nullable: true }
+                usageLimit: { type: integer, nullable: true }
+                perCustomerLimit: { type: integer, nullable: true }
+      responses:
+        '200': { description: OK }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tenants/{tenantId}/orders/{orderId}/discount:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: orderId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Orders]
+      summary: Apply a discount code to an unpaid order (codes do not stack; no repricing after a payment attempt)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, example: SPRING25 }
+      responses:
+        '200': { description: Repriced order }
+        '409': { description: Already discounted, or a payment attempt exists }
+        '422': { $ref: '#/components/responses/Validation' }
   /tenants/{tenantId}/reports/sales:
     parameters:
       - $ref: '#/components/parameters/TenantId'
