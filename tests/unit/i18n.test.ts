@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { formatDate, getLanguage, itemCountLabel, setLanguage, t, translationKeys } from '../../apps/web/src/lib/i18n';
+import { formatDate, formatDateTime, getLanguage, itemCountLabel, setLanguage, t, translationKeys } from '../../apps/web/src/lib/i18n';
 
 /**
  * A half-translated interface is the thing that makes an app feel unfinished, so the check is
@@ -51,6 +51,23 @@ describe('interface translation', () => {
     const untranslated = translationKeys().filter((key) => !latinByDesign.has(key) && !arabic.test(t(key)));
     setLanguage('en');
     expect(untranslated).toEqual([]);
+  });
+
+  it('renders one date shape everywhere, in both languages', () => {
+    const at = '2026-12-17T19:37:00.000Z';
+    const rendered: string[] = [];
+    for (const language of ['en', 'ar'] as const) {
+      setLanguage(language);
+      // Day/month/year with Latin digits, and a 24-hour clock: no month-first shape, no AM/PM.
+      expect(formatDate(at)).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+      expect(formatDateTime(at)).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+      expect(formatDateTime(at).startsWith(formatDate(at))).toBe(true);
+      expect(formatDateTime(at)).not.toMatch(/[AP]M|[مص]/);
+      rendered.push(formatDateTime(at));
+    }
+    // The same instant reads identically in both languages; only the words around it change.
+    expect(rendered[0]).toBe(rendered[1]);
+    setLanguage('en');
   });
 
   it('interpolates parameters', () => {

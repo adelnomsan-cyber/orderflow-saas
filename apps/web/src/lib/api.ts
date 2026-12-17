@@ -132,6 +132,3 @@ export const toMinorInput = (value: string): string => {
   if (!Number.isFinite(amount) || amount < 0) return '0';
   return String(Math.round(amount * 100));
 };
-
-export const dateTime = (value: string | null): string =>
-  value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';

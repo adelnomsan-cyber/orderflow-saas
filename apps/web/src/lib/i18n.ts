@@ -345,18 +345,39 @@ export function formatRate(value: number): string {
   return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)}%`;
 }
 
-/** A date in the interface language, with Latin digits in Arabic (what shops here read). */
-export function formatDate(value: string | Date): string {
+/**
+ * Dates in the interface language, built from explicit parts.
+ *
+ * Not one Intl call with a field set: `ar-EG` renders a date as day/month/year but the same
+ * locale renders date+time as month/day plus a 12-hour clock, which put two different date
+ * shapes on two screens of the same app. Every date here is day/month/year with Latin digits
+ * (what shops here read), and every time is a 24-hour clock, so the list and the detail page
+ * cannot disagree again.
+ */
+const dateParts = (value: string | Date, options: Intl.DateTimeFormatOptions): Record<string, string> => {
   const date = value instanceof Date ? value : new Date(value);
   const locale = current === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
-  return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+  const parts = new Intl.DateTimeFormat(locale, options).formatToParts(date);
+  return Object.fromEntries(parts.map((part) => [part.type, part.value]));
+};
+
+/** A date: 17/12/2026, in both languages. */
+export function formatDate(value: string | Date): string {
+  const parts = dateParts(value, { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return `${parts.day}/${parts.month}/${parts.year}`;
 }
 
-/** A time of day in the interface language, same digit rule. */
+/** A date and a 24-hour time: 17/12/2026 21:37, the date part identical to formatDate. */
 export function formatDateTime(value: string | Date): string {
-  const date = value instanceof Date ? value : new Date(value);
-  const locale = current === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
-  return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(date);
+  const parts = dateParts(value, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
 }
 
 /** For tests and for a quick completeness check: keys that exist at all. */

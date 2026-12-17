@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Card, Empty, ErrorNote, Loading, Section } from '../components/ui';
-import { api, dateTime } from '../lib/api';
+import { api } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { AuditEntry, Page } from '../lib/types';
-import { t } from '../lib/i18n';
+import { formatDateTime, t } from '../lib/i18n';
 
 export function AuditPage() {
   const { activeTenant, can } = useSession();
@@ -28,7 +28,7 @@ export function AuditPage() {
             <Card key={entry.id} className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium">{entry.action}</span>
-                <span className="text-xs text-muted">{dateTime(entry.createdAt)}</span>
+                <span className="text-xs text-muted">{formatDateTime(entry.createdAt)}</span>
               </div>
               <p className="text-xs text-muted">
                 {entry.entityType} {entry.entityId.slice(0, 8)} · request {entry.requestId.slice(0, 8)}
