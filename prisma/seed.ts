@@ -20,7 +20,7 @@ export interface SeedSummary {
 }
 
 export async function seed(store: Store): Promise<SeedSummary> {
-  const config = loadConfig({ ...process.env, EXPOSE_DEV_TOKENS: 'true' } as NodeJS.ProcessEnv);
+  const config = loadConfig({ ...process.env } as NodeJS.ProcessEnv);
   const container = createContainer({ config, store, logger: createLogger('silent') });
   const password = 'Str0ngPassword!23';
   const summary: SeedSummary = { tenants: [], products: 0, orders: 0 };
@@ -31,14 +31,17 @@ export async function seed(store: Store): Promise<SeedSummary> {
   ];
 
   for (const workspace of workspaces) {
+    // Demo data spans two organizations, so the seed runs with the system flag: with row level
+    // security enforced and no tenant context, the first membership insert is rejected (42501).
     const { user, tenantId, warehouseId, token } = await store.transaction(async (repos) => {
       const registered = await container.authService.register(
         repos,
         { email: workspace.email, password, displayName: workspace.organization, organizationName: workspace.organization },
         { requestId: 'seed' },
       );
-      const verificationToken = registered.verificationToken;
-      if (verificationToken) await container.authService.verifyEmail(repos, verificationToken, { requestId: 'seed' });
+      // Verified on creation: there is no mailbox to click a link in, and outside development
+      // the API deliberately does not hand the verification token back to the caller.
+      await repos.users.update(registered.user.id, { verifiedAt: new Date() });
       const tenants = await repos.tenants.listForUser(registered.user.id);
       const tenant = tenants[0];
       if (!tenant) throw new Error('seed: tenant was not created');
@@ -52,7 +55,7 @@ export async function seed(store: Store): Promise<SeedSummary> {
         warehouseId: warehouses[0]!.id,
         token: registered.accessToken,
       };
-    });
+    }, { system: true });
 
     const ctx = {
       tenantId,
@@ -90,7 +93,7 @@ export async function seed(store: Store): Promise<SeedSummary> {
           await container.paymentService.createAttempt(repos, ctx, order.id, { outcome: 'SUCCESS' });
         }
       }
-    });
+    }, { system: true });
 
     summary.tenants.push({ id: tenantId, name: workspace.organization, ownerEmail: workspace.email });
     void token;

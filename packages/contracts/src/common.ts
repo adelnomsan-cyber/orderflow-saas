@@ -9,6 +9,19 @@ export const isoCurrency = z.string().regex(/^[A-Z]{3}$/, 'currency must be a 3-
 
 export const uuid = z.string().uuid();
 
+/**
+ * A boolean that arrives as text, which is how query strings and environment variables carry
+ * one. z.coerce.boolean() is wrong for this: it follows JavaScript truthiness, so the string
+ * "false" would come out true. Only the words below are accepted, case-insensitive.
+ */
+export const booleanFlag = z
+  .string()
+  .transform((value) => value.trim().toLowerCase())
+  .refine((value) => ['true', 'false', '1', '0', 'yes', 'no', 'on', 'off'].includes(value), {
+    message: 'expected a boolean (true or false)',
+  })
+  .transform((value) => ['true', '1', 'yes', 'on'].includes(value));
+
 export const paginationQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
   cursor: z.string().min(1).max(512).optional(),

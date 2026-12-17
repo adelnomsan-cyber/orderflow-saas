@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { uuid } from './common';
+import { booleanFlag, uuid } from './common';
 
 export const adjustStockBody = z.object({
   productId: uuid,
@@ -10,7 +10,7 @@ export const adjustStockBody = z.object({
 
 export const listInventoryQuery = z.object({
   productId: uuid.optional(),
-  lowStock: z.coerce.boolean().optional(),
+  lowStock: booleanFlag.optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   cursor: z.string().max(512).optional(),
 });

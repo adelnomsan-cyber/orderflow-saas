@@ -86,3 +86,46 @@ jobs:
           for image in orderflow-api:ci orderflow-worker:ci orderflow-web:ci; do
             docker image inspect --format 'built image: {{.RepoTags}} {{.Id}} {{.Size}}' "$image"
           done
+
+  # The compose file is what docs/deployment.md tells an operator to run, and nothing else here
+  # executes it. A production stack once refused to start (EXPOSE_DEV_TOKENS=false was read as
+  # true) and the seed failed against a database with row level security enforced, while every
+  # other job in this workflow stayed green. This job closes that gap.
+  compose-smoke:
+    runs-on: ubuntu-latest
+    needs: verify
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the environment file
+        run: |
+          cp .env.example .env
+          secret=$(openssl rand -hex 32)
+          sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$secret|" .env
+          sed -i "s|^STORE=.*|STORE=postgres|" .env
+      - name: Build and start the stack
+        run: docker compose up -d --build
+      - name: Apply the schema and seed, the way the deployment doc says
+        run: |
+          docker compose exec -T api npx prisma migrate deploy
+          docker compose exec -T api npm run db:seed
+      - name: Wait for the API to report ready
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/health/ready | grep -q '"status":"ready"'; then
+              echo "ready after $attempt attempt(s)"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "the API never became ready"
+          docker compose logs --no-color --tail=200
+          exit 1
+      - name: Smoke test through the web proxy
+        run: bash scripts/smoke.sh http://localhost:8080
+      - name: Stack logs
+        if: always()
+        run: docker compose logs --no-color --tail=200
+      - name: Tear down
+        if: always()
+        run: docker compose down -v

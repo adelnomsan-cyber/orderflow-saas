@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { minorAmount, uuid } from './common';
+import { booleanFlag, minorAmount, uuid } from './common';
 
 export const createProductBody = z.object({
   sku: z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9._-]+$/, 'sku may only contain letters, digits, dot, dash and underscore'),
@@ -20,7 +20,7 @@ export const updateProductBody = z
 export const listProductsQuery = z.object({
   q: z.string().trim().max(120).optional(),
   categoryId: uuid.optional(),
-  includeArchived: z.coerce.boolean().optional(),
+  includeArchived: booleanFlag.optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
   cursor: z.string().max(512).optional(),
 });

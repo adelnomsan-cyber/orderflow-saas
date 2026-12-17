@@ -43,6 +43,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
+    "verify:seed": "tsx scripts/verify-seed.ts",
     "verify": "npm run lint && npm run typecheck && npm run web:typecheck && npm run test:coverage && npm run web:build",
     "web:dev": "npm run dev -w apps/web",
     "web:build": "npm run build -w apps/web",

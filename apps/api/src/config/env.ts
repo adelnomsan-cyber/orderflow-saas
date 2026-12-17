@@ -6,6 +6,24 @@ import { z } from 'zod';
  */
 const DEV_JWT_SECRET = 'dev-only-insecure-secret-change-me-32chars';
 
+/**
+ * A boolean that arrives as text. z.coerce.boolean() is wrong for configuration: it follows
+ * JavaScript truthiness, so EXPOSE_DEV_TOKENS=false became true and a production stack refused
+ * to start. Only the words below are accepted, case-insensitive; unset or empty means the default.
+ */
+const envFlag = (defaultValue: boolean) =>
+  z
+    .string()
+    .optional()
+    .transform((value, ctx) => {
+      if (value === undefined || value.trim() === '') return defaultValue;
+      const normalized = value.trim().toLowerCase();
+      if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
+      if (['false', '0', 'no', 'off'].includes(normalized)) return false;
+      ctx.addIssue({ code: 'custom', message: `expected a boolean (true or false), got "${value}"` });
+      return z.NEVER;
+    });
+
 const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -37,7 +55,7 @@ const schema = z
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
     // Development convenience only: returns verification/reset tokens in the response body
     // because no mail catcher is reachable from this environment. Never enabled in production.
-    EXPOSE_DEV_TOKENS: z.coerce.boolean().default(false),
+    EXPOSE_DEV_TOKENS: envFlag(false),
     SMTP_URL: z.string().min(1).optional(),
     MAIL_FROM: z.string().min(1).default('no-reply@orderflow.local'),
   })
