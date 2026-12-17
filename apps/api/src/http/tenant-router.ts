@@ -14,6 +14,7 @@ import {
   listInventoryQuery,
   listOrdersQuery,
   listProductsQuery,
+  transferStockBody,
   transitionBody,
   updateCustomerBody,
   updateMemberBody,
@@ -259,6 +260,19 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
   });
 
   // ---- inventory --------------------------------------------------------------
+  scoped.post('/inventory/transfers', requireCapability('inventory.write'), async (req, res) => {
+    const body = parse(transferStockBody, req.body);
+    const result = await tx(req, (repos) =>
+      container.inventoryService.transfer(repos, tenantContext(req), {
+        fromWarehouseId: body.fromWarehouseId,
+        toWarehouseId: body.toWarehouseId,
+        items: body.items,
+        ...(body.reason ? { reason: body.reason } : {}),
+      }),
+    );
+    res.status(201).json(result);
+  });
+
   scoped.get('/inventory', async (req, res) => {
     const query = parse(listInventoryQuery, req.query, 'query');
     const page = await container.inventoryService.list(store.repos, tenantContext(req), {

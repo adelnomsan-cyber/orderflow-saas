@@ -1,13 +1,18 @@
 import {
   assertAdjustmentAllowed,
   assertCan,
+  assertTransferLines,
   notFound,
   movementForAdjustment,
+  movementForTransfer,
   type StockMovement,
+  type TransferLine,
 } from '@orderflow/domain';
+import { randomUUID } from 'node:crypto';
 import type { InventoryRecord, Page, Repositories, StockMovementRecord } from '@orderflow/db';
 import type { TenantContext } from '../../core/context';
 import { writeAudit } from '../audit/audit-service';
+import { DomainError } from '@orderflow/domain';
 
 export interface InventoryView extends InventoryRecord {
   readonly available: number;
@@ -89,6 +94,121 @@ export class InventoryService {
       metadata: { warehouseId: input.warehouseId, delta: input.onHandDelta, reason: input.reason },
     });
     return saved;
+  }
+
+  /**
+   * Move stock between warehouses as one atomic operation (P2, FR-10).
+   *
+   * Every line is checked against the source's available quantity before anything is written, so
+   * a shortfall on the last line cannot leave the first lines moved. The caller's transaction is
+   * the unit of atomicity: if any write fails, neither warehouse changes and no ledger row
+   * survives. Each half of the move appends its own movement carrying the same transfer id, so
+   * the ledger shows where stock went and where it came from.
+   */
+  async transfer(
+    repos: Repositories,
+    ctx: TenantContext,
+    input: { fromWarehouseId: string; toWarehouseId: string; items: readonly TransferLine[]; reason?: string },
+  ): Promise<{ transferId: string; moved: readonly TransferLine[] }> {
+    assertCan(ctx.role, 'inventory.write');
+    assertTransferLines(input.fromWarehouseId, input.toWarehouseId, input.items);
+
+    const from = await repos.warehouses.findById(ctx.tenantId, input.fromWarehouseId);
+    if (!from) throw notFound('Source warehouse not found');
+    const to = await repos.warehouses.findById(ctx.tenantId, input.toWarehouseId);
+    if (!to) throw notFound('Destination warehouse not found');
+
+    for (const line of input.items) {
+      const product = await repos.products.findById(ctx.tenantId, line.productId);
+      if (!product) throw notFound('Product not found');
+    }
+
+    // Read both sides first: findRows locks in a deterministic order, which keeps two
+    // transfers in opposite directions from deadlocking on each other.
+    const sourceKeys = input.items.map((line) => ({ warehouseId: input.fromWarehouseId, productId: line.productId }));
+    const targetKeys = input.items.map((line) => ({ warehouseId: input.toWarehouseId, productId: line.productId }));
+    const sourceRows = await repos.inventory.findRows(ctx.tenantId, [...sourceKeys, ...targetKeys]);
+    const rowFor = (warehouseId: string, productId: string) =>
+      sourceRows.find((row) => row.warehouseId === warehouseId && row.productId === productId);
+
+    const shortages: { productId: string; requested: number; available: number }[] = [];
+    for (const line of input.items) {
+      const available = rowFor(input.fromWarehouseId, line.productId);
+      const free = available ? available.onHand - available.reserved : 0;
+      if (free < line.quantity) {
+        shortages.push({ productId: line.productId, requested: line.quantity, available: Math.max(0, free) });
+      }
+    }
+    if (shortages.length > 0) {
+      throw new DomainError('INSUFFICIENT_STOCK', 'Not enough available stock to transfer', {
+        warehouseId: input.fromWarehouseId,
+        shortages,
+      });
+    }
+
+    const transferId = randomUUID();
+    const reason = input.reason?.trim() || `Transfer ${from.code} to ${to.code}`;
+
+    for (const line of input.items) {
+      const source = rowFor(input.fromWarehouseId, line.productId)!;
+      await repos.inventory.save({ ...source, onHand: source.onHand - line.quantity });
+
+      const target = rowFor(input.toWarehouseId, line.productId) ?? {
+        tenantId: ctx.tenantId,
+        warehouseId: input.toWarehouseId,
+        productId: line.productId,
+        onHand: 0,
+        reserved: 0,
+        updatedAt: new Date(),
+      };
+      await repos.inventory.save({ ...target, onHand: target.onHand + line.quantity });
+
+      const out = movementForTransfer('out', line.quantity, reason);
+      await repos.movements.append({
+        tenantId: ctx.tenantId,
+        productId: line.productId,
+        warehouseId: input.fromWarehouseId,
+        type: out.type,
+        onHandDelta: out.onHandDelta,
+        reservedDelta: out.reservedDelta,
+        reason: out.reason,
+        actorId: ctx.actorId,
+        orderId: null,
+        transferId,
+        requestId: ctx.requestId,
+      });
+      const into = movementForTransfer('in', line.quantity, reason);
+      await repos.movements.append({
+        tenantId: ctx.tenantId,
+        productId: line.productId,
+        warehouseId: input.toWarehouseId,
+        type: into.type,
+        onHandDelta: into.onHandDelta,
+        reservedDelta: into.reservedDelta,
+        reason: into.reason,
+        actorId: ctx.actorId,
+        orderId: null,
+        transferId,
+        requestId: ctx.requestId,
+      });
+    }
+
+    await writeAudit(repos, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.actorId,
+      action: 'inventory.transfer',
+      entityType: 'transfer',
+      entityId: transferId,
+      requestId: ctx.requestId,
+      metadata: {
+        fromWarehouseId: input.fromWarehouseId,
+        toWarehouseId: input.toWarehouseId,
+        lines: input.items.length,
+        reason,
+      },
+    });
+
+    return { transferId, moved: input.items };
   }
 
   async createWarehouse(

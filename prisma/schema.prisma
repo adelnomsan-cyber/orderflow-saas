@@ -56,6 +56,8 @@ enum StockMovementType {
   RESERVATION
   RELEASE
   SHIPMENT
+  TRANSFER_OUT
+  TRANSFER_IN
 }
 
 enum PaymentStatus {
@@ -307,6 +309,8 @@ model StockMovement {
   reason        String
   actorId       String?           @map("actor_id") @db.Uuid
   orderId       String?           @map("order_id") @db.Uuid
+  // Both sides of a warehouse transfer carry the same id, so the ledger shows the pair.
+  transferId    String?           @map("transfer_id") @db.Uuid
   requestId     String?           @map("request_id")
   createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -316,6 +320,7 @@ model StockMovement {
 
   @@index([tenantId, productId, createdAt(sort: Desc)])
   @@index([tenantId, orderId])
+  @@index([tenantId, transferId])
   @@map("stock_movements")
 }
 

@@ -53,6 +53,8 @@ export const serializeMovement = (movement: StockMovementRecord) => ({
   reservedDelta: movement.reservedDelta,
   reason: movement.reason,
   orderId: movement.orderId,
+  // Both halves of a warehouse transfer share this id.
+  transferId: movement.transferId,
   createdAt: movement.createdAt.toISOString(),
 });
 

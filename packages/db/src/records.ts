@@ -18,7 +18,14 @@ export type ReservationState = 'ACTIVE' | 'CONSUMED' | 'RELEASED';
 export type PaymentStatus = 'PENDING' | 'REQUIRES_ACTION' | 'CAPTURED' | 'FAILED' | 'CANCELLED' | 'UNKNOWN';
 export type RefundStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED';
 export type ShipmentStatus = 'PENDING' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED';
-export type StockMovementType = 'RECEIPT' | 'ADJUSTMENT' | 'RESERVATION' | 'RELEASE' | 'SHIPMENT';
+export type StockMovementType =
+  | 'RECEIPT'
+  | 'ADJUSTMENT'
+  | 'RESERVATION'
+  | 'RELEASE'
+  | 'SHIPMENT'
+  | 'TRANSFER_OUT'
+  | 'TRANSFER_IN';
 
 export interface UserRecord {
   id: string;
@@ -129,6 +136,7 @@ export interface StockMovementRecord {
   reason: string;
   actorId: string | null;
   orderId: string | null;
+  transferId: string | null;
   requestId: string | null;
   createdAt: Date;
 }

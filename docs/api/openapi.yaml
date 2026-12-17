@@ -282,6 +282,43 @@ paths:
       responses:
         '201': { description: Adjusted }
         '409': { description: Would fall below the reserved quantity }
+  /tenants/{tenantId}/inventory/transfers:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+    post:
+      tags: [Inventory]
+      summary: Move stock between two warehouses atomically (P2)
+      description: >
+        Every line is checked against the source's available quantity before anything is
+        written, so a shortfall on one line leaves both warehouses and the ledger untouched.
+        Each half of the move appends a movement carrying the same transferId.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fromWarehouseId, toWarehouseId, items]
+              properties:
+                fromWarehouseId: { type: string, format: uuid }
+                toWarehouseId: { type: string, format: uuid }
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [productId, quantity]
+                    properties:
+                      productId: { type: string, format: uuid }
+                      quantity: { type: integer, minimum: 1 }
+                reason: { type: string, minLength: 3, maxLength: 280 }
+      responses:
+        '201':
+          description: Moved; returns the transferId and the lines
+        '409': { description: 'INSUFFICIENT_STOCK in the source warehouse' }
+        '422': { description: Same warehouse, or the same product twice }
+
   /tenants/{tenantId}/orders:
     parameters:
       - $ref: '#/components/parameters/TenantId'

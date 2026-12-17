@@ -163,7 +163,13 @@ export interface InventoryRepository {
 }
 
 export interface StockMovementRepository {
-  append(input: Omit<StockMovementRecord, 'id' | 'createdAt'>): Promise<StockMovementRecord>;
+  /**
+   * A ledger row. `transferId` is optional because only warehouse transfers carry one; every
+   * other movement leaves it null.
+   */
+  append(
+    input: Omit<StockMovementRecord, 'id' | 'createdAt' | 'transferId'> & { transferId?: string | null },
+  ): Promise<StockMovementRecord>;
   listByProduct(tenantId: string, productId: string, limit: number): Promise<StockMovementRecord[]>;
 }
 

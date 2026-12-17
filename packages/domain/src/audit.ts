@@ -33,6 +33,7 @@ export const AUDIT_ACTIONS = [
   'customer.create',
   'customer.update',
   'inventory.adjust',
+  'inventory.transfer',
   'order.create',
   'order.cancel',
   'order.process',

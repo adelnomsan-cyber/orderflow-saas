@@ -529,7 +529,12 @@ function buildRepositories(get: () => MemoryState): Repositories {
 
   const movements: Repositories['movements'] = {
     async append(input) {
-      const record: StockMovementRecord = { ...input, id: randomUUID(), createdAt: new Date() };
+      const record: StockMovementRecord = {
+        ...input,
+        transferId: input.transferId ?? null,
+        id: randomUUID(),
+        createdAt: new Date(),
+      };
       get().movements.set(record.id, record);
       return record;
     },

@@ -177,6 +177,8 @@ export const STOCK_MOVEMENT_TYPES = [
   'RESERVATION',
   'RELEASE',
   'SHIPMENT',
+  'TRANSFER_OUT',
+  'TRANSFER_IN',
 ] as const;
 export type StockMovementType = (typeof STOCK_MOVEMENT_TYPES)[number];
 
@@ -197,6 +199,42 @@ export function movementForRelease(quantity: number, reason: string): StockMovem
 
 export function movementForShipment(quantity: number): StockMovement {
   return { type: 'SHIPMENT', onHandDelta: -quantity, reservedDelta: -quantity, reason: 'order shipped' };
+}
+
+export interface TransferLine {
+  readonly productId: string;
+  readonly quantity: number;
+}
+
+/** A transfer is between two different warehouses, with each product named once. */
+export function assertTransferLines(
+  fromWarehouseId: string,
+  toWarehouseId: string,
+  lines: readonly TransferLine[],
+): void {
+  if (fromWarehouseId === toWarehouseId) {
+    throw validationFailed('A transfer needs two different warehouses');
+  }
+  if (lines.length === 0) throw validationFailed('A transfer needs at least one line');
+  const seen = new Set<string>();
+  for (const line of lines) {
+    assertPositiveQuantity(line.quantity);
+    if (seen.has(line.productId)) {
+      throw validationFailed('Each product may appear once per transfer', { productId: line.productId });
+    }
+    seen.add(line.productId);
+  }
+}
+
+/** The ledger row for one half of a transfer: out of the source, into the destination. */
+export function movementForTransfer(direction: 'out' | 'in', quantity: number, reason: string): StockMovement {
+  assertPositiveQuantity(quantity);
+  return {
+    type: direction === 'out' ? 'TRANSFER_OUT' : 'TRANSFER_IN',
+    onHandDelta: direction === 'out' ? -quantity : quantity,
+    reservedDelta: 0,
+    reason,
+  };
 }
 
 export function movementForAdjustment(onHandDelta: number, reason: string): StockMovement {
