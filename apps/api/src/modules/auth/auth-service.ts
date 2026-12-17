@@ -57,6 +57,22 @@ export class AuthService {
     private readonly mailer: Mailer,
   ) {}
 
+
+  /**
+   * Audit rows are tenant-scoped, so an event that happens before the account belongs to any
+   * workspace (registration, a login with no membership) has no valid tenant_id to point at.
+   * PostgreSQL enforces the foreign key, so skip rather than invent one.
+   */
+  private async auditForUser(
+    repos: Repositories,
+    userId: string,
+    input: { action: 'auth.register' | 'auth.login' | 'auth.login_failed' | 'auth.refresh' | 'auth.logout' | 'auth.password_reset'; entityType: string; entityId: string; requestId: string; metadata?: Record<string, unknown> },
+  ): Promise<void> {
+    const tenantId = (await repos.memberships.listByUser(userId))[0]?.tenantId;
+    if (!tenantId) return;
+    await writeAudit(repos, { tenantId, actorId: userId, ...input });
+  }
+
   async register(
     repos: Repositories,
     input: { email: string; password: string; displayName: string; organizationName?: string },
@@ -96,9 +112,7 @@ export class AuthService {
       await this.createOrganization(repos, user, input.organizationName.trim());
     }
 
-    await writeAudit(repos, {
-      tenantId: (await repos.memberships.listByUser(user.id))[0]?.tenantId ?? user.id,
-      actorId: user.id,
+    await this.auditForUser(repos, user.id, {
       action: 'auth.register',
       entityType: 'user',
       entityId: user.id,
@@ -120,9 +134,7 @@ export class AuthService {
     if (!record) throw validationFailed('This verification link is invalid or has expired');
     await repos.tokens.markUsed(record.id);
     const user = await repos.users.update(record.userId, { verifiedAt: new Date() });
-    await writeAudit(repos, {
-      tenantId: (await repos.memberships.listByUser(user.id))[0]?.tenantId ?? user.id,
-      actorId: user.id,
+    await this.auditForUser(repos, user.id, {
       action: 'auth.register',
       entityType: 'user',
       entityId: user.id,
@@ -183,9 +195,7 @@ export class AuthService {
       absoluteExpiresAt: session.absoluteExpiresAt,
     });
     await repos.sessions.revoke(session.id, created.id);
-    await writeAudit(repos, {
-      tenantId: (await repos.memberships.listByUser(user.id))[0]?.tenantId ?? user.id,
-      actorId: user.id,
+    await this.auditForUser(repos, user.id, {
       action: 'auth.refresh',
       entityType: 'session',
       entityId: created.id,
@@ -208,11 +218,14 @@ export class AuthService {
   }
 
   /** Runs in its own transaction so a failed refresh still revokes the leaked family. */
-  async revokeCompromisedFamily(repos: Repositories, familyId: string, meta: AuthMeta): Promise<void> {
+  async revokeCompromisedFamily(
+    repos: Repositories,
+    familyId: string,
+    userId: string,
+    meta: AuthMeta,
+  ): Promise<void> {
     const revoked = await repos.sessions.revokeFamily(familyId);
-    await writeAudit(repos, {
-      tenantId: familyId,
-      actorId: null,
+    await this.auditForUser(repos, userId, {
       action: 'auth.refresh',
       entityType: 'session_family',
       entityId: familyId,
@@ -226,9 +239,7 @@ export class AuthService {
     const session = await repos.sessions.findByTokenHash(this.tokens.hashRefreshToken(refreshToken));
     if (!session) return;
     await repos.sessions.revoke(session.id);
-    await writeAudit(repos, {
-      tenantId: session.userId,
-      actorId: session.userId,
+    await this.auditForUser(repos, session.userId, {
       action: 'auth.logout',
       entityType: 'session',
       entityId: session.id,
@@ -252,9 +263,7 @@ export class AuthService {
       subject: 'Reset your OrderFlow password',
       text: `Use this token to choose a new password: ${reset.token}`,
     });
-    await writeAudit(repos, {
-      tenantId: (await repos.memberships.listByUser(user.id))[0]?.tenantId ?? user.id,
-      actorId: user.id,
+    await this.auditForUser(repos, user.id, {
       action: 'auth.password_reset',
       entityType: 'user',
       entityId: user.id,
@@ -271,9 +280,7 @@ export class AuthService {
     await repos.users.update(record.userId, { passwordHash: await this.password.hash(password) });
     // A password change ends every existing session (spec 09).
     await repos.sessions.revokeAllForUser(record.userId);
-    await writeAudit(repos, {
-      tenantId: (await repos.memberships.listByUser(record.userId))[0]?.tenantId ?? record.userId,
-      actorId: record.userId,
+    await this.auditForUser(repos, record.userId, {
       action: 'auth.password_reset',
       entityType: 'user',
       entityId: record.userId,
@@ -298,9 +305,7 @@ export class AuthService {
       email: user.email,
       sessionId: session.id,
     });
-    await writeAudit(repos, {
-      tenantId: (await repos.memberships.listByUser(user.id))[0]?.tenantId ?? user.id,
-      actorId: user.id,
+    await this.auditForUser(repos, user.id, {
       action: 'auth.login',
       entityType: 'session',
       entityId: session.id,
@@ -317,9 +322,7 @@ export class AuthService {
 
   private async auditLoginFailure(repos: Repositories, user: UserRecord | null, meta: AuthMeta): Promise<void> {
     if (!user) return;
-    await writeAudit(repos, {
-      tenantId: (await repos.memberships.listByUser(user.id))[0]?.tenantId ?? user.id,
-      actorId: user.id,
+    await this.auditForUser(repos, user.id, {
       action: 'auth.login_failed',
       entityType: 'user',
       entityId: user.id,

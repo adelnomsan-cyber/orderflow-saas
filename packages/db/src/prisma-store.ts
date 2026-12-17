@@ -403,19 +403,15 @@ function buildRepositories(db: Db): Repositories {
   const orders: Repositories['orders'] = {
     async create(input) {
       // Serialize order numbering per tenant with a transaction-scoped advisory lock.
-      await db.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${input.order.tenantId}))`);
+      await db.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${input.order.tenantId}))::text AS locked`);
       const aggregate = await db.order.aggregate({ where: { tenantId: input.order.tenantId }, _max: { number: true } });
       const number = (aggregate._max.number ?? 0) + 1;
-      const created = await db.order.create({
-        data: {
-          ...input.order,
-          number,
-          version: 0,
-          items: { create: input.items.map((item) => ({ ...item, tenantId: input.order.tenantId })) },
-        },
-        include: { items: true },
+      const created = await db.order.create({ data: { ...input.order, number, version: 0 } });
+      await db.orderItem.createMany({
+        data: input.items.map((item) => ({ ...item, tenantId: input.order.tenantId, orderId: created.id })),
       });
-      return created as OrderRecord;
+      const items = await db.orderItem.findMany({ where: { orderId: created.id } });
+      return { ...created, items } as OrderRecord;
     },
     findById: async (tenantId, id) => {
       const order = await db.order.findFirst({ where: { id, tenantId }, include: { items: true } });

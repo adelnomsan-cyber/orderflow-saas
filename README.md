@@ -39,6 +39,20 @@ npm run db:seed           # two demo tenants with products, stock and orders
 
 Mail catcher UI: http://localhost:1080. API health: `/health/live`, `/health/ready`.
 
+Seeded demo accounts (password `Str0ngPassword!23`): `owner@northwind.demo` (Northwind Supply,
+USD) and `owner@kite.demo` (Kite Hardware, EUR).
+
+### Proving the PostgreSQL path without a database server
+
+```bash
+npx tsx scripts/verify-postgres.ts
+```
+
+Starts an embedded PostgreSQL, applies both migrations, runs the seed, then drives the API
+through registration, the last-unit race, payment, shipment, delivery, a refund, the reports,
+the audit trail and a cross-tenant read. It prints one line per check and exits non-zero on the
+first failure.
+
 ## Architecture
 
 ```
@@ -110,12 +124,14 @@ The domain package is above 95%.
 
 Stated plainly, because a portfolio project should not overclaim:
 
-- **The PostgreSQL adapter is written but has never been executed.** `packages/db/src/prisma-store.ts`
-  implements the same repository interfaces against Prisma, with `SELECT ... FOR UPDATE` row
-  locks, an advisory lock for per-tenant order numbering, `SKIP LOCKED` outbox claims and
-  interactive transactions. The sandbox it was written in has no PostgreSQL server, so it
-  typechecks and nothing more. Treat it as unverified until it has run the integration suite
-  against a live database. The default `STORE=memory` is what the suite exercises.
+- **The PostgreSQL adapter is verified but not load-tested.** `packages/db/src/prisma-store.ts`
+  runs the migrations, the seed and the whole journey against a real PostgreSQL server through
+  `npx tsx scripts/verify-postgres.ts` (which starts an embedded PostgreSQL, so it needs no
+  service). That script is the proof: last-unit race resolved by row locks, capture, shipment,
+  refund ceiling, report, audit and tenant isolation. What it does not cover is concurrency at
+  scale; there is no k6 run yet.
+- **The integration suite still runs against the in-memory store.** Same services, different
+  adapter. Running the suite against PostgreSQL is the next test-harness task.
 - **No web client yet.** The API and worker are done; `apps/web` (React + Vite + TanStack
   Query) is the next milestone. There is no dashboard UI to screenshot today.
 - **Benchmarks are not measured.** `tests/load/order-flow.js` and the targets in

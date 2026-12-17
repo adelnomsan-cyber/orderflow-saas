@@ -87,13 +87,12 @@ export function authRouter(container: Container, authLimiter: import('express').
     try {
       result = await store.transaction((repos) => container.authService.refresh(repos, token, requestMeta(req)));
     } catch (error) {
-      const familyId =
-        DomainError.isDomainError(error) && typeof error.details?.revokeFamilyId === 'string'
-          ? error.details.revokeFamilyId
-          : null;
-      if (familyId) {
+      const details = DomainError.isDomainError(error) ? error.details : undefined;
+      const familyId = typeof details?.revokeFamilyId === 'string' ? details.revokeFamilyId : null;
+      const userId = typeof details?.userId === 'string' ? details.userId : null;
+      if (familyId && userId) {
         await store.transaction((repos) =>
-          container.authService.revokeCompromisedFamily(repos, familyId, requestMeta(req)),
+          container.authService.revokeCompromisedFamily(repos, familyId, userId, requestMeta(req)),
         );
       }
       throw error;
