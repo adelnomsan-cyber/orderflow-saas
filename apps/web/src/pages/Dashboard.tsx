@@ -40,7 +40,10 @@ export function DashboardPage() {
       </Section>
 
       {can('reports.financial.read') ? (
-        <Section title={t('dashboard.money')}>
+        <Section
+          title={t('dashboard.money')}
+          action={<Link className="text-sm text-brand-strong" to="/analytics">{t('analytics.title')}</Link>}
+        >
           {sales.isLoading ? <Loading /> : sales.error ? <ErrorNote error={sales.error} /> : (
             <Card className="space-y-2">
               <div className="flex items-baseline justify-between">

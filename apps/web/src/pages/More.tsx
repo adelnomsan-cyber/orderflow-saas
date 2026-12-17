@@ -16,6 +16,7 @@ export function MorePage() {
   });
 
   const links = [
+    { to: '/analytics', label: t('analytics.title'), visible: can('reports.financial.read') },
     { to: '/settings', label: t('settings.open'), visible: true },
     { to: '/team', label: t('team.title'), visible: true },
     { to: '/audit', label: t('audit.title'), visible: can('audit.read') },

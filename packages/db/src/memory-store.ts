@@ -37,7 +37,13 @@ import type {
   WarehouseRecord,
   WebhookEventRecord,
 } from './records';
-import type { Page, Repositories, Store, TransactionOptions } from './repositories';
+import type {
+  Page,
+  Repositories,
+  ReportRefundLine,
+  Store,
+  TransactionOptions,
+} from './repositories';
 
 export interface MemoryState {
   users: Map<string, UserRecord>;
@@ -845,6 +851,77 @@ function buildRepositories(get: () => MemoryState): Repositories {
     },
   };
 
+  const reporting: Repositories['reporting'] = {
+    async capturedPayments(tenantId, from, to) {
+      const inRange = (order: OrderRecord | undefined) =>
+        order !== undefined &&
+        order.tenantId === tenantId &&
+        order.createdAt.getTime() >= from.getTime() &&
+        order.createdAt.getTime() < to.getTime();
+      return [...get().payments.values()]
+        .filter((payment) => payment.tenantId === tenantId && payment.status === 'CAPTURED')
+        .filter((payment) => inRange(get().orders.get(payment.orderId)))
+        .map((payment) => ({
+          paymentId: payment.id,
+          orderId: payment.orderId,
+          customerId: get().orders.get(payment.orderId)?.customerId ?? '',
+          amountMinor: payment.amountMinor,
+          createdAt: payment.createdAt,
+        }));
+    },
+    async succeededRefunds(tenantId, from, to) {
+      const refundsInRange: ReportRefundLine[] = [];
+      for (const refund of get().refunds.values()) {
+        if (refund.tenantId !== tenantId || refund.status !== 'SUCCEEDED') continue;
+        const payment = get().payments.get(refund.paymentId);
+        if (!payment) continue;
+        const order = get().orders.get(payment.orderId);
+        if (!order || order.createdAt.getTime() < from.getTime() || order.createdAt.getTime() >= to.getTime()) continue;
+        refundsInRange.push({ paymentId: refund.paymentId, amountMinor: refund.amountMinor, createdAt: payment.createdAt });
+      }
+      return refundsInRange;
+    },
+    async paidOrders(tenantId, from, to) {
+      const paid = new Set(
+        [...get().payments.values()]
+          .filter((payment) => payment.tenantId === tenantId && payment.status === 'CAPTURED')
+          .map((payment) => payment.orderId),
+      );
+      return [...get().orders.values()]
+        .filter(
+          (order) =>
+            order.tenantId === tenantId &&
+            order.createdAt.getTime() >= from.getTime() &&
+            order.createdAt.getTime() < to.getTime() &&
+            paid.has(order.id),
+        )
+        .map((order) => ({
+          orderId: order.id,
+          customerId: order.customerId,
+          items: order.items.map((item) => ({
+            productId: item.productId,
+            sku: item.skuSnapshot,
+            name: item.nameSnapshot,
+            quantity: item.quantity,
+            revenueMinor: item.lineTotalMinor,
+          })),
+        }));
+    },
+    async inventoryValue(tenantId) {
+      let units = 0;
+      let valueMinor = 0n;
+      let lowStockCount = 0;
+      for (const row of get().inventory.values()) {
+        if (row.tenantId !== tenantId) continue;
+        units += row.onHand;
+        const product = get().products.get(row.productId);
+        if (product) valueMinor += product.priceMinor * BigInt(row.onHand);
+        if (row.onHand - row.reserved <= 5) lowStockCount += 1;
+      }
+      return { units, valueMinor, lowStockCount };
+    },
+  };
+
   const shipments: Repositories['shipments'] = {
     async create(input) {
       const existing = await shipments.findByOrder(input.tenantId, input.orderId);
@@ -1077,6 +1154,7 @@ function buildRepositories(get: () => MemoryState): Repositories {
     orders,
     payments,
     refunds,
+    reporting,
     mfa,
     recoveryCodes,
     shipments,

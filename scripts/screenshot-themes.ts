@@ -22,6 +22,7 @@ const PAGES = [
   { name: 'dashboard', path: '/', ready: 'document.body.innerText.length > 40' },
   { name: 'orders', path: '/orders', ready: 'document.querySelector(\'a[href^="/orders/"]\') !== null' },
   { name: 'settings', path: '/settings', ready: 'document.body.innerText.includes("English")' },
+  { name: 'analytics', path: '/analytics', ready: 'document.querySelector(\'[role="img"]\') !== null' },
 ];
 
 async function main(): Promise<void> {

@@ -131,6 +131,25 @@ export interface SalesReport {
   daily: { date: string; netMinor: string }[];
 }
 
+export interface AnalyticsReport {
+  from: string;
+  to: string;
+  currency: string;
+  revenue: {
+    capturedMinor: string;
+    refundedMinor: string;
+    netMinor: string;
+    ordersPaid: number;
+    averageOrderMinor: string | null;
+    refundRatePct: number | null;
+    netChangePct: number | null;
+  };
+  daily: { date: string; amountMinor: string }[];
+  topProducts: { productId: string; sku: string; name: string; unitsSold: number; revenueMinor: string }[];
+  customers: { customers: number; repeat: number; ratePct: number | null };
+  stock: { units: number; valueMinor: string; lowStockCount: number };
+}
+
 export interface Page<T> {
   items: T[];
   nextCursor: string | null;

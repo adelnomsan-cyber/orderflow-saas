@@ -372,6 +372,65 @@ export interface NotificationRepository {
   listPending(limit: number): Promise<NotificationRecord[]>;
 }
 
+/** One captured payment, with the order it paid, for the reporting queries. */
+export interface ReportPaymentLine {
+  readonly paymentId: string;
+  readonly orderId: string;
+  readonly customerId: string;
+  readonly amountMinor: bigint;
+  readonly createdAt: Date;
+}
+
+/**
+ * One successful refund. `createdAt` is the capture date of the payment it reverses, so a refund
+ * lands on the day the money came in and the daily series stays a net figure.
+ */
+export interface ReportRefundLine {
+  readonly paymentId: string;
+  readonly amountMinor: bigint;
+  readonly createdAt: Date;
+}
+
+export interface ReportSoldLine {
+  readonly productId: string;
+  readonly sku: string;
+  readonly name: string;
+  readonly quantity: number;
+  readonly revenueMinor: bigint;
+}
+
+export interface ReportOrderLines {
+  readonly orderId: string;
+  readonly customerId: string;
+  readonly items: readonly ReportSoldLine[];
+}
+
+export interface ReportInventoryValue {
+  readonly units: number;
+  readonly valueMinor: bigint;
+  readonly lowStockCount: number;
+}
+
+/**
+ * Aggregate reads for reporting. These exist so a report is a fixed number of queries instead of
+ * one per order: the first version of the sales report paged every order and then fetched its
+ * payments and refunds one row at a time, which is fine for a demo tenant and unusable for a
+ * shop with a year of orders. Every method filters on tenant, so row level security still applies.
+ *
+ * The range is half-open: `from <= createdAt < to`. Reporting periods that share a boundary must
+ * not count the same order twice.
+ */
+export interface ReportingRepository {
+  /** Captured payments whose order was placed in the range. Failed and pending never appear. */
+  capturedPayments(tenantId: string, from: Date, to: Date): Promise<ReportPaymentLine[]>;
+  /** Successful refunds against payments whose order was placed in the range. */
+  succeededRefunds(tenantId: string, from: Date, to: Date): Promise<ReportRefundLine[]>;
+  /** Orders in the range that have at least one captured payment, with their line items. */
+  paidOrders(tenantId: string, from: Date, to: Date): Promise<ReportOrderLines[]>;
+  /** Stock on hand at the current selling price, plus how many rows are at or below the low-stock mark. */
+  inventoryValue(tenantId: string): Promise<ReportInventoryValue>;
+}
+
 export interface Repositories {
   users: UserRepository;
   sessions: SessionRepository;
@@ -389,6 +448,7 @@ export interface Repositories {
   orders: OrderRepository;
   payments: PaymentRepository;
   refunds: RefundRepository;
+  reporting: ReportingRepository;
   shipments: ShipmentRepository;
   webhooks: WebhookRepository;
   idempotency: IdempotencyRepository;

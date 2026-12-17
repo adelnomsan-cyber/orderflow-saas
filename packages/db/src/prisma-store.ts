@@ -546,6 +546,99 @@ function buildRepositories(db: Db): Repositories {
     },
   };
 
+  /**
+   * Reporting aggregates. Each of these is one query against an indexed tenant column rather than
+   * a page of orders plus a query per order, which is what the first version of the sales report
+   * did. The order date, not the payment date, defines the period: a payment belongs to the order
+   * that was placed in the window, so a retry or a late capture cannot move revenue between
+   * periods.
+   */
+  const reporting: Repositories['reporting'] = {
+    async capturedPayments(tenantId, from, to) {
+      const rows = await db.payment.findMany({
+        where: { tenantId, status: 'CAPTURED', order: { tenantId, createdAt: { gte: from, lt: to } } },
+        select: {
+          id: true,
+          orderId: true,
+          amountMinor: true,
+          createdAt: true,
+          order: { select: { customerId: true } },
+        },
+      });
+      return rows.map((row) => ({
+        paymentId: row.id,
+        orderId: row.orderId,
+        customerId: row.order.customerId,
+        amountMinor: row.amountMinor,
+        createdAt: row.createdAt,
+      }));
+    },
+    async succeededRefunds(tenantId, from, to) {
+      const rows = await db.refund.findMany({
+        where: {
+          tenantId,
+          status: 'SUCCEEDED',
+          payment: { tenantId, order: { tenantId, createdAt: { gte: from, lt: to } } },
+        },
+        select: { paymentId: true, amountMinor: true, payment: { select: { createdAt: true } } },
+      });
+      return rows.map((row) => ({
+        paymentId: row.paymentId,
+        amountMinor: row.amountMinor,
+        createdAt: row.payment.createdAt,
+      }));
+    },
+    async paidOrders(tenantId, from, to) {
+      const rows = await db.order.findMany({
+        where: {
+          tenantId,
+          createdAt: { gte: from, lt: to },
+          payments: { some: { tenantId, status: 'CAPTURED' } },
+        },
+        select: {
+          id: true,
+          customerId: true,
+          items: {
+            select: { productId: true, quantity: true, skuSnapshot: true, nameSnapshot: true, lineTotalMinor: true },
+          },
+        },
+      });
+      return rows.map((row) => ({
+        orderId: row.id,
+        customerId: row.customerId,
+        items: row.items.map((item) => ({
+          productId: item.productId,
+          sku: item.skuSnapshot,
+          name: item.nameSnapshot,
+          quantity: item.quantity,
+          revenueMinor: item.lineTotalMinor,
+        })),
+      }));
+    },
+    async inventoryValue(tenantId) {
+      // on_hand - reserved <= 5 is column arithmetic, which Prisma's typed filters cannot express,
+      // so this one is raw. The tenant predicate is explicit as well as covered by row level
+      // security: a report must not depend on the caller having set the session context.
+      const rows = await db.$queryRaw<{ units: bigint | number; value: bigint | number; low_stock: bigint | number }[]>(
+        Prisma.sql`
+          SELECT
+            COALESCE(SUM(i.on_hand), 0)::bigint AS units,
+            COALESCE(SUM(i.on_hand * p.price_minor), 0)::bigint AS value,
+            COUNT(*) FILTER (WHERE i.on_hand - i.reserved <= 5)::bigint AS low_stock
+          FROM inventory i
+          JOIN products p ON p.tenant_id = i.tenant_id AND p.id = i.product_id
+          WHERE i.tenant_id = ${tenantId}::uuid
+        `,
+      );
+      const row = rows[0] ?? { units: 0n, value: 0n, low_stock: 0n };
+      return {
+        units: Number(row.units),
+        valueMinor: BigInt(row.value),
+        lowStockCount: Number(row.low_stock),
+      };
+    },
+  };
+
   const shipments: Repositories['shipments'] = {
     async create(input) {
       try {
@@ -725,6 +818,7 @@ function buildRepositories(db: Db): Repositories {
     orders,
     payments,
     refunds,
+    reporting,
     mfa,
     recoveryCodes,
     shipments,

@@ -3,6 +3,7 @@ import { AppShell } from './components/AppShell';
 import { Loading } from './components/ui';
 import { useSession } from './lib/session';
 import { t } from './lib/i18n';
+import { AnalyticsPage } from './pages/Analytics';
 import { AuditPage } from './pages/Audit';
 import { DashboardPage } from './pages/Dashboard';
 import { InventoryPage } from './pages/Inventory';
@@ -46,6 +47,7 @@ export function App() {
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/team" element={<TeamPage />} />
         <Route path="/audit" element={<AuditPage />} />
+        <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

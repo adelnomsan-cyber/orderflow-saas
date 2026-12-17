@@ -146,6 +146,37 @@ const DICTIONARY: Record<string, Entry> = {
   'audit.title': { en: 'Audit log', ar: 'سجل التدقيق' },
   'audit.noAccess': { en: 'Your role cannot read the audit log.', ar: 'دورك لا يسمح بالاطلاع على سجل التدقيق.' },
   'audit.nothing': { en: 'Nothing recorded yet', ar: 'لا يوجد شيء مسجّل بعد' },
+  // analytics
+  'analytics.title': { en: 'Analytics', ar: 'التحليلات' },
+  'analytics.noAccess': { en: 'Your role cannot read financial reports.', ar: 'دورك لا يسمح بالاطلاع على التقارير المالية.' },
+  'analytics.period': { en: 'Period', ar: 'الفترة' },
+  'analytics.range7': { en: '7 days', ar: '٧ أيام' },
+  'analytics.range30': { en: '30 days', ar: '٣٠ يومًا' },
+  'analytics.range90': { en: '90 days', ar: '٩٠ يومًا' },
+  'analytics.netRevenue': { en: 'Net revenue', ar: 'صافي الإيرادات' },
+  'analytics.vsPrevious': { en: 'vs the previous period', ar: 'مقارنة بالفترة السابقة' },
+  'analytics.noComparison': { en: 'No previous period to compare with', ar: 'لا توجد فترة سابقة للمقارنة' },
+  'analytics.refundRate': { en: 'Refund rate', ar: 'نسبة الاسترداد' },
+  'analytics.averageOrder': { en: 'Average order', ar: 'متوسط الطلب' },
+  'analytics.noValue': { en: 'Not available', ar: 'غير متاح' },
+  'analytics.daily': { en: 'Money by day', ar: 'المبالغ حسب اليوم' },
+  'analytics.dailyHint': { en: 'Every day in the period, including the days with no sales.', ar: 'كل يوم في الفترة، بما في ذلك الأيام التي لا مبيعات فيها.' },
+  'analytics.dayAmount': { en: '{date}: {amount}', ar: 'مبلغ {date}: {amount}' },
+  'analytics.peak': { en: 'Best day {amount}', ar: 'أفضل يوم {amount}' },
+  'analytics.topProducts': { en: 'Top products', ar: 'أفضل المنتجات' },
+  'analytics.nothingSold': { en: 'Nothing sold in this period', ar: 'لا مبيعات في هذه الفترة' },
+  'analytics.nothingSoldHint': { en: 'Paid orders only; a declined payment never counts.', ar: 'الطلبات المدفوعة فقط؛ الدفع المرفوض لا يُحتسب.' },
+  'analytics.customers': { en: 'Customers', ar: 'العملاء' },
+  'analytics.customersBack': { en: '{repeat} of {customers} bought more than once', ar: '{repeat} من {customers} اشتروا أكثر من مرة' },
+  'analytics.noCustomers': { en: 'No paid customers in this period', ar: 'لا يوجد عملاء دافعون في هذه الفترة' },
+  'analytics.repeatRate': { en: 'Repeat rate', ar: 'نسبة التكرار' },
+  'analytics.stock': { en: 'Stock on hand', ar: 'المخزون المتوفر' },
+  'analytics.unitsOnHand': { en: 'Units on hand', ar: 'الوحدات المتوفرة' },
+  'analytics.stockValue': { en: 'Value at selling price', ar: 'القيمة بسعر البيع' },
+  'analytics.unitOne': { en: '1 unit', ar: 'وحدة واحدة' },
+  'analytics.unitTwo': { en: '2 units', ar: 'وحدتان' },
+  'analytics.unitFew': { en: '{count} units', ar: '{count} وحدات' },
+  'analytics.unitMany': { en: '{count} units', ar: '{count} وحدة' },
   // settings
   'settings.title': { en: 'Settings', ar: 'الإعدادات' },
   'settings.open': { en: 'Open settings', ar: 'فتح الإعدادات' },
@@ -233,6 +264,32 @@ export function itemCountLabel(count: number): string {
     return t('orders.itemMany', { count });
   }
   return count === 1 ? t('orders.itemOne') : t('orders.itemFew', { count });
+}
+
+/** Units sold, with Arabic's own plural rules for the count. */
+export function unitCountLabel(count: number): string {
+  if (current === 'ar') {
+    if (count === 1) return t('analytics.unitOne');
+    if (count === 2) return t('analytics.unitTwo');
+    if (count >= 3 && count <= 10) return t('analytics.unitFew', { count });
+    return t('analytics.unitMany', { count });
+  }
+  return count === 1 ? t('analytics.unitOne') : t('analytics.unitFew', { count });
+}
+
+/** A percentage with its sign, to one decimal, in the interface language. */
+export function formatPercent(value: number): string {
+  const locale = current === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
+  const formatted = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(
+    Math.abs(value),
+  );
+  return `${value < 0 ? '-' : '+'}${formatted}%`;
+}
+
+/** A rate such as a refund rate: one decimal, no sign, because a rate is never negative. */
+export function formatRate(value: number): string {
+  const locale = current === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
+  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)}%`;
 }
 
 /** A date in the interface language, with Latin digits in Arabic (what shops here read). */

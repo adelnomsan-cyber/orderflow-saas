@@ -407,6 +407,14 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
     res.json(await container.reportingService.stock(store.repos, tenantContext(req), normalizeLimit(query.limit)));
   });
 
+  scoped.get('/reports/analytics', requireCapability('reports.financial.read'), async (req, res) => {
+    const query = parse(reportQuery, req.query, 'query');
+    const to = query.to ? new Date(query.to) : new Date();
+    const from = query.from ? new Date(query.from) : new Date(to.getTime() - 30 * 24 * 60 * 60 * 1000);
+    if (from > to) throw validationFailed('from must be before to');
+    res.json(await container.reportingService.analytics(store.repos, tenantContext(req), from, to));
+  });
+
   scoped.get('/reports/sales', requireCapability('reports.financial.read'), async (req, res) => {
     const query = parse(reportQuery, req.query, 'query');
     const to = query.to ? new Date(query.to) : new Date();

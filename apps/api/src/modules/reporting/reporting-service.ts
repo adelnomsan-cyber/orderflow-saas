@@ -1,4 +1,15 @@
-import { assertCan, canSeeFinancialFields } from '@orderflow/domain';
+import {
+  assertCan,
+  averageOrderMinor,
+  canSeeFinancialFields,
+  dailySeries,
+  percentChange,
+  refundRate,
+  repeatCustomers,
+  topProducts,
+  type MoneyLine,
+  type SoldLine,
+} from '@orderflow/domain';
 import type { Page, Repositories } from '@orderflow/db';
 import type { TenantContext } from '../../core/context';
 import { serializeAudit } from '../../core/serializers';
@@ -14,6 +25,25 @@ export interface SalesReport {
   readonly daily: readonly { date: string; netMinor: string }[];
 }
 
+export interface AnalyticsReport {
+  readonly from: string;
+  readonly to: string;
+  readonly currency: string;
+  readonly revenue: {
+    readonly capturedMinor: string;
+    readonly refundedMinor: string;
+    readonly netMinor: string;
+    readonly ordersPaid: number;
+    readonly averageOrderMinor: string | null;
+    readonly refundRatePct: number | null;
+    readonly netChangePct: number | null;
+  };
+  readonly daily: readonly { date: string; amountMinor: string }[];
+  readonly topProducts: readonly { productId: string; sku: string; name: string; unitsSold: number; revenueMinor: string }[];
+  readonly customers: { customers: number; repeat: number; ratePct: number | null };
+  readonly stock: { units: number; valueMinor: string; lowStockCount: number };
+}
+
 /**
  * Reporting (FR-07, AC-12): revenue is captured payments minus successful refunds for the
  * tenant and date range. Failed or pending payments never count.
@@ -21,33 +51,11 @@ export interface SalesReport {
 export class ReportingService {
   async sales(repos: Repositories, ctx: TenantContext, from: Date, to: Date): Promise<SalesReport> {
     assertCan(ctx.role, 'reports.financial.read');
-    const orders = await repos.orders.list(ctx.tenantId, { from, to, limit: 100 });
-    const all = [...orders.items];
-    let cursor = orders.nextCursor;
-    while (cursor) {
-      const next = await repos.orders.list(ctx.tenantId, { from, to, limit: 100, cursor });
-      all.push(...next.items);
-      cursor = next.nextCursor;
-    }
-
-    let capturedMinor = 0n;
-    let refundedMinor = 0n;
-    let ordersPaid = 0;
+    const { capturedMinor, refundedMinor, ordersPaid, money } = await this.period(repos, ctx.tenantId, from, to);
     const daily = new Map<string, bigint>();
-    for (const order of all) {
-      const payments = await repos.payments.listByOrder(ctx.tenantId, order.id);
-      for (const payment of payments) {
-        if (payment.status !== 'CAPTURED') continue;
-        capturedMinor += payment.amountMinor;
-        ordersPaid += 1;
-        const day = payment.createdAt.toISOString().slice(0, 10);
-        daily.set(day, (daily.get(day) ?? 0n) + payment.amountMinor);
-        for (const refund of await repos.refunds.listByPayment(ctx.tenantId, payment.id)) {
-          if (refund.status !== 'SUCCEEDED') continue;
-          refundedMinor += refund.amountMinor;
-          daily.set(day, (daily.get(day) ?? 0n) - refund.amountMinor);
-        }
-      }
+    for (const line of money) {
+      const day = line.date.slice(0, 10);
+      daily.set(day, (daily.get(day) ?? 0n) + line.amountMinor);
     }
     return {
       from: from.toISOString(),
@@ -60,6 +68,85 @@ export class ReportingService {
       daily: [...daily.entries()]
         .sort(([a], [b]) => (a < b ? -1 : 1))
         .map(([date, net]) => ({ date, netMinor: net.toString() })),
+    };
+  }
+
+  /**
+   * One period's money, from the aggregate reporting queries: captured payments less successful
+   * refunds, the number of orders that were actually paid, and the individual money lines a daily
+   * series is built from. Both reports share it, so they can never disagree about revenue.
+   */
+  private async period(repos: Repositories, tenantId: string, from: Date, to: Date) {
+    const [captured, refunds, paidOrders] = await Promise.all([
+      repos.reporting.capturedPayments(tenantId, from, to),
+      repos.reporting.succeededRefunds(tenantId, from, to),
+      repos.reporting.paidOrders(tenantId, from, to),
+    ]);
+    let capturedMinor = 0n;
+    let refundedMinor = 0n;
+    const money: MoneyLine[] = [];
+    for (const payment of captured) {
+      capturedMinor += payment.amountMinor;
+      money.push({ date: payment.createdAt.toISOString(), amountMinor: payment.amountMinor });
+    }
+    for (const refund of refunds) {
+      refundedMinor += refund.amountMinor;
+      money.push({ date: refund.createdAt.toISOString(), amountMinor: -refund.amountMinor });
+    }
+    const perCustomer = new Map<string, number>();
+    const sold: SoldLine[] = [];
+    for (const order of paidOrders) {
+      perCustomer.set(order.customerId, (perCustomer.get(order.customerId) ?? 0) + 1);
+      for (const item of order.items) {
+        sold.push({
+          productId: item.productId,
+          sku: item.sku,
+          name: item.name,
+          quantity: item.quantity,
+          revenueMinor: item.revenueMinor,
+        });
+      }
+    }
+    return { capturedMinor, refundedMinor, ordersPaid: paidOrders.length, money, sold, perCustomer };
+  }
+
+  /**
+   * Advanced analytics (P2, FR-10): the sales report's revenue definition, plus what changed
+   * against the previous period of equal length, what sells, whether customers come back and what
+   * the shelf is worth. Anything the data cannot support comes back as null rather than zero.
+   */
+  async analytics(repos: Repositories, ctx: TenantContext, from: Date, to: Date): Promise<AnalyticsReport> {
+    assertCan(ctx.role, 'reports.financial.read');
+    const spanMs = Math.max(1, to.getTime() - from.getTime());
+    const previousFrom = new Date(from.getTime() - spanMs);
+    const previousTo = new Date(from.getTime());
+
+    const [current, previous, stock] = await Promise.all([
+      this.period(repos, ctx.tenantId, from, to),
+      this.period(repos, ctx.tenantId, previousFrom, previousTo),
+      repos.reporting.inventoryValue(ctx.tenantId),
+    ]);
+
+    const net = current.capturedMinor - current.refundedMinor;
+    const previousNet = previous.capturedMinor - previous.refundedMinor;
+
+    return {
+      from: from.toISOString(),
+      to: to.toISOString(),
+      currency: ctx.tenantCurrency,
+      revenue: {
+        capturedMinor: current.capturedMinor.toString(),
+        refundedMinor: current.refundedMinor.toString(),
+        netMinor: net.toString(),
+        ordersPaid: current.ordersPaid,
+        averageOrderMinor: averageOrderMinor(current.capturedMinor, current.ordersPaid)?.toString() ?? null,
+        refundRatePct: refundRate(current.capturedMinor, current.refundedMinor),
+        netChangePct: percentChange(net, previousNet),
+      },
+      daily: dailySeries(current.money, from, to),
+      topProducts: topProducts(current.sold, 5),
+      customers: repeatCustomers(current.perCustomer),
+      stock: { units: stock.units, valueMinor: stock.valueMinor.toString(), lowStockCount: stock.lowStockCount },
     };
   }
 

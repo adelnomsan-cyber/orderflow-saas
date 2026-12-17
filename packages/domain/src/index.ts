@@ -9,3 +9,4 @@ export * from './refunds';
 export * from './reservations';
 export * from './roles';
 export * from './totp';
+export * from './analytics';
