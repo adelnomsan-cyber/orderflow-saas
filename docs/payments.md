@@ -53,12 +53,12 @@ mis-deployed variable cannot move real money. Signature scheme: `t=<unix>,v1=<hm
 
 ## One thing in the git history
 
-An early version of the Stripe test that proves the adapter refuses a live key used the literal
-string `sk_live_abc` as the key. It is still in the trees of five commits (5b17a85 through
-e7561ab). It was never a real key: it is three characters, no Stripe key is that short, and the
-test's whole purpose is that the constructor rejects it. The current tree builds that string at
-runtime so no new commit carries it, and the history was deliberately left alone rather than
-rewritten for a harmless literal. Recorded here so nobody has to guess.
+An early version of the Stripe refusal test contained a fake live-key literal: the live-key
+prefix followed by three characters, obviously not a real key, used as the input the constructor
+is supposed to reject. It is still in the trees of five commits (5b17a85 through e7561ab). The
+current tree builds that string at runtime, so no commit from 7e651ff onward carries it, and the
+history was left alone rather than rewritten for a harmless literal. Recorded here so nobody has
+to guess whether a live key was ever involved: it was not.
 
 ## What neither adapter can prove here
 

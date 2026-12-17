@@ -23,9 +23,10 @@ a badge:
 - **No production secrets exist in this repository.** `.env.example` holds placeholders. There is
   no `.env` in git history, and the only provider-shaped strings in history are local development
   values (`orderflow:orderflow` on localhost, `whsec_dev_mock_secret`, `sk_test_local_not_a_real_key`).
-  One older commit range contains the literal `sk_live_abc` inside a test that proves the Stripe
-  adapter refuses live keys; it is three characters, it was never a real key, and
-  `docs/payments.md` records it so nobody has to wonder.
+  One older commit range contains a fake live-key literal inside a test that proves the Stripe
+  adapter refuses live keys: the live-key prefix followed by three characters, obviously not a
+  real key, and never one. It is gone from the current tree, and `docs/payments.md` records it
+  so nobody has to wonder.
 - **No email is sent by default.** Without `SMTP_URL` the mailer logs instead of sending.
 - **Not hardened for the open internet.** There is no WAF, no MFA, no per-tenant quota, no rate
   limiting at the edge, and no automated dependency patching beyond Dependabot. TLS termination,
