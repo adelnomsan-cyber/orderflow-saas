@@ -1,0 +1,95 @@
+import express, { type Express } from 'express';
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import helmet from 'helmet';
+import { DomainError } from '@orderflow/domain';
+import { errorHandler, notFoundHandler } from './core/errors';
+import { requestContext } from './middleware/request-context';
+import { createRateLimiters } from './middleware/rate-limit';
+import { authRouter } from './http/auth-router';
+import { tenantRouter } from './http/tenant-router';
+import type { Container } from './container';
+
+/**
+ * Express application (spec 03/08/09). The raw-body webhook route is mounted before the
+ * JSON parser so the signature is verified over the exact bytes the provider sent.
+ */
+export function createApp(container: Container): Express {
+  const app = express();
+  const { config, logger, store } = container;
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+  app.use(requestContext);
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: { defaultSrc: ["'self'"], objectSrc: ["'none'"], frameAncestors: ["'none'"] },
+      },
+    }),
+  );
+  app.use(
+    cors({
+      origin: [config.APP_ORIGIN],
+      credentials: true,
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['content-type', 'authorization', 'idempotency-key', 'x-request-id'],
+      exposedHeaders: ['x-request-id', 'ratelimit-limit', 'ratelimit-remaining'],
+    }),
+  );
+
+  const limiters = createRateLimiters({
+    windowSeconds: config.RATE_LIMIT_WINDOW_SECONDS,
+    generalMax: config.RATE_LIMIT_MAX,
+    authMax: config.AUTH_RATE_LIMIT_MAX,
+  });
+
+  // Signed webhook: raw body, no JWT, before any JSON parsing.
+  app.post(
+    '/api/v1/webhooks/payments/:provider',
+    express.raw({ type: 'application/json', limit: '64kb' }),
+    async (req, res) => {
+      const providerName = Array.isArray(req.params.provider) ? req.params.provider[0] : req.params.provider;
+      if (providerName !== container.payments.name) {
+        res.status(404).json({
+          error: { code: 'NOT_FOUND', message: 'Unknown payment provider', requestId: req.requestId },
+        });
+        return;
+      }
+      const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body ?? {}));
+      const result = await store.transaction((repos) =>
+        container.paymentService.handleWebhook(repos, raw, req.headers, req.requestId ?? 'unknown'),
+      );
+      res.status(200).json({ received: true, duplicate: result.duplicate });
+    },
+  );
+
+  app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
+
+  app.get('/health/live', (_req, res) => {
+    res.json({ status: 'ok', uptimeSeconds: Math.round(process.uptime()) });
+  });
+
+  app.get('/health/ready', async (_req, res) => {
+    try {
+      // Cheap dependency check: the store must answer a read.
+      await store.repos.tenants.findBySlug('__readiness__');
+      res.json({ status: 'ready', store: config.STORE });
+    } catch (error) {
+      logger.error({ err: error }, 'readiness check failed');
+      res.status(503).json({ status: 'unavailable' });
+    }
+  });
+
+  app.use('/api/v1/auth', authRouter(container, limiters.auth));
+  app.use('/api/v1/tenants', tenantRouter(container, limiters.general));
+
+  app.use(notFoundHandler);
+  app.use(errorHandler(logger));
+
+  app.locals.container = container;
+  return app;
+}
+
+export { DomainError };

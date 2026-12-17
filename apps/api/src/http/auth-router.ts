@@ -1,0 +1,133 @@
+import { Router, type CookieOptions } from 'express';
+import { DomainError } from '@orderflow/domain';
+import {
+  forgotPasswordBody,
+  loginBody,
+  refreshBody,
+  registerBody,
+  resetPasswordBody,
+  verifyEmailBody,
+} from '@orderflow/contracts';
+import { parse } from '../core/validation';
+import { requestMeta } from './context';
+import type { Container } from '../container';
+
+export const REFRESH_COOKIE = 'of_rt';
+
+const cookieOptions = (container: Container): CookieOptions => ({
+  httpOnly: true,
+  sameSite: 'strict',
+  secure: container.config.NODE_ENV === 'production',
+  path: '/api/v1/auth',
+  maxAge: container.config.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
+});
+
+/** Auth routes (FR-01). No tenant is involved, so these sit outside /tenants/:tenantId. */
+export function authRouter(container: Container, authLimiter: import('express').RequestHandler): Router {
+  const router = Router();
+  const { store, config } = container;
+
+  router.post('/register', authLimiter, async (req, res) => {
+    const body = parse(registerBody, req.body);
+    const result = await store.transaction((repos) =>
+      container.authService.register(
+        repos,
+        {
+          email: body.email,
+          password: body.password,
+          displayName: body.displayName,
+          ...(body.organizationName ? { organizationName: body.organizationName } : {}),
+        },
+        requestMeta(req),
+      ),
+    );
+    res.cookie(REFRESH_COOKIE, result.refreshToken, cookieOptions(container));
+    res.status(201).json({
+      user: result.user,
+      tenants: result.tenants.map((tenant) => ({
+        id: tenant.id,
+        name: tenant.name,
+        slug: tenant.slug,
+        currency: tenant.currency,
+      })),
+      accessToken: result.accessToken,
+      expiresIn: result.accessTokenExpiresIn,
+      ...(result.verificationToken ? { devVerificationToken: result.verificationToken } : {}),
+    });
+  });
+
+  router.post('/verify-email', authLimiter, async (req, res) => {
+    const body = parse(verifyEmailBody, req.body);
+    await store.transaction((repos) => container.authService.verifyEmail(repos, body.token, requestMeta(req)));
+    res.status(204).send();
+  });
+
+  router.post('/login', authLimiter, async (req, res) => {
+    const body = parse(loginBody, req.body);
+    const result = await store.transaction((repos) =>
+      container.authService.login(repos, { email: body.email, password: body.password }, requestMeta(req)),
+    );
+    res.cookie(REFRESH_COOKIE, result.refreshToken, cookieOptions(container));
+    res.status(200).json({
+      user: result.user,
+      tenants: result.tenants.map((tenant) => ({ id: tenant.id, name: tenant.name, slug: tenant.slug, currency: tenant.currency })),
+      accessToken: result.accessToken,
+      expiresIn: result.accessTokenExpiresIn,
+    });
+  });
+
+  router.post('/refresh', authLimiter, async (req, res) => {
+    const body = parse(refreshBody, req.body ?? {});
+    const token = body.refreshToken ?? (req.cookies?.[REFRESH_COOKIE] as string | undefined);
+    if (!token) {
+      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'No refresh token', requestId: req.requestId } });
+      return;
+    }
+    let result;
+    try {
+      result = await store.transaction((repos) => container.authService.refresh(repos, token, requestMeta(req)));
+    } catch (error) {
+      const familyId =
+        DomainError.isDomainError(error) && typeof error.details?.revokeFamilyId === 'string'
+          ? error.details.revokeFamilyId
+          : null;
+      if (familyId) {
+        await store.transaction((repos) =>
+          container.authService.revokeCompromisedFamily(repos, familyId, requestMeta(req)),
+        );
+      }
+      throw error;
+    }
+    res.cookie(REFRESH_COOKIE, result.refreshToken, cookieOptions(container));
+    res.status(200).json({ accessToken: result.accessToken, expiresIn: result.accessTokenExpiresIn, user: result.user });
+  });
+
+  router.post('/logout', async (req, res) => {
+    const token = (req.cookies?.[REFRESH_COOKIE] as string | undefined) ?? (req.body?.refreshToken as string | undefined);
+    await store.transaction((repos) => container.authService.logout(repos, token, requestMeta(req)));
+    res.clearCookie(REFRESH_COOKIE, { ...cookieOptions(container), maxAge: undefined });
+    res.status(204).send();
+  });
+
+  router.post('/forgot-password', authLimiter, async (req, res) => {
+    const body = parse(forgotPasswordBody, req.body);
+    const result = await store.transaction((repos) =>
+      container.authService.requestPasswordReset(repos, body.email, requestMeta(req)),
+    );
+    // Always 202: the response never reveals whether the address exists.
+    res.status(202).json({
+      status: 'accepted',
+      ...(config.exposeDevTokens && result.token ? { devResetToken: result.token } : {}),
+    });
+  });
+
+  router.post('/reset-password', authLimiter, async (req, res) => {
+    const body = parse(resetPasswordBody, req.body);
+    await store.transaction((repos) =>
+      container.authService.resetPassword(repos, body.token, body.password, requestMeta(req)),
+    );
+    res.status(204).send();
+  });
+
+  return router;
+}

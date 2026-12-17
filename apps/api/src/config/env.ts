@@ -1,0 +1,65 @@
+import { z } from 'zod';
+
+/**
+ * Configuration is validated once at startup (spec 12): a missing or malformed value stops
+ * the process instead of failing later inside a request.
+ */
+const DEV_JWT_SECRET = 'dev-only-insecure-secret-change-me-32chars';
+
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    STORE: z.enum(['memory', 'postgres']).default('memory'),
+    DATABASE_URL: z.string().min(1).optional(),
+    REDIS_QUEUE_URL: z.string().min(1).optional(),
+    REDIS_CACHE_URL: z.string().min(1).optional(),
+    JWT_SECRET: z.string().min(32).default(DEV_JWT_SECRET),
+    JWT_ISSUER: z.string().min(1).default('orderflow'),
+    JWT_AUDIENCE: z.string().min(1).default('orderflow-api'),
+    ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+    APP_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+    PAYMENT_PROVIDER: z.enum(['mock']).default('mock'),
+    PAYMENT_ACCOUNT: z.string().min(1).default('acct_mock_default'),
+    PAYMENT_WEBHOOK_SECRET: z.string().min(8).default('whsec_dev_mock_secret'),
+    SHIPPING_CARRIER: z.string().min(1).default('mock-carrier'),
+    RESERVATION_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
+    RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(1).max(3600).default(60),
+    RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(100_000).default(300),
+    AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(10),
+    LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    // Development convenience only: returns verification/reset tokens in the response body
+    // because no mail catcher is reachable from this environment. Never enabled in production.
+    EXPOSE_DEV_TOKENS: z.coerce.boolean().default(false),
+    SMTP_URL: z.string().min(1).optional(),
+    MAIL_FROM: z.string().min(1).default('no-reply@orderflow.local'),
+  })
+  .superRefine((value, ctx) => {
+    if (value.NODE_ENV === 'production') {
+      if (value.JWT_SECRET === DEV_JWT_SECRET) {
+        ctx.addIssue({ code: 'custom', path: ['JWT_SECRET'], message: 'JWT_SECRET must be set in production' });
+      }
+      if (value.EXPOSE_DEV_TOKENS) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['EXPOSE_DEV_TOKENS'],
+          message: 'EXPOSE_DEV_TOKENS must be off in production',
+        });
+      }
+      if (value.STORE === 'postgres' && !value.DATABASE_URL) {
+        ctx.addIssue({ code: 'custom', path: ['DATABASE_URL'], message: 'DATABASE_URL is required with STORE=postgres' });
+      }
+    }
+  });
+
+export type AppConfig = z.infer<typeof schema> & { readonly exposeDevTokens: boolean };
+
+export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
+  const parsed = schema.safeParse(source);
+  if (!parsed.success) {
+    const details = parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
+    throw new Error(`Invalid configuration: ${details}`);
+  }
+  return { ...parsed.data, exposeDevTokens: parsed.data.EXPOSE_DEV_TOKENS };
+}
