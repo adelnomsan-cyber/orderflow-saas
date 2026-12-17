@@ -1,0 +1,49 @@
+# Weekly dependency updates, grouped so the pull requests stay reviewable: one for the npm
+# workspace, one for the actions the workflow uses. Security updates are not grouped - those
+# arrive as their own pull requests as soon as an advisory lands.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Africa/Cairo
+    open-pull-requests-limit: 5
+    versioning-strategy: increase
+    groups:
+      production-dependencies:
+        dependency-type: production
+        update-types: ['minor', 'patch']
+      development-dependencies:
+        dependency-type: development
+        update-types: ['minor', 'patch']
+    ignore:
+      # Prisma 7 is pinned deliberately: the audit gate's one high advisory comes from the Prisma
+      # CLI, and the downgrade path is breaking. Majors are reviewed by hand, not by a bot.
+      - dependency-name: prisma
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@prisma/client'
+        update-types: ['version-update:semver-major']
+    labels:
+      - dependencies
+    commit-message:
+      prefix: 'chore(deps)'
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Africa/Cairo
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ['*']
+    labels:
+      - dependencies
+      - ci
+    commit-message:
+      prefix: 'chore(ci)'

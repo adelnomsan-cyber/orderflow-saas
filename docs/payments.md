@@ -51,6 +51,15 @@ Test mode only, and the constructor refuses anything that is not an `sk_test_` k
 mis-deployed variable cannot move real money. Signature scheme: `t=<unix>,v1=<hmac sha256 of
 "<t>.<raw body>">`, 300 second tolerance.
 
+## One thing in the git history
+
+An early version of the Stripe test that proves the adapter refuses a live key used the literal
+string `sk_live_abc` as the key. It is still in the trees of five commits (5b17a85 through
+e7561ab). It was never a real key: it is three characters, no Stripe key is that short, and the
+test's whole purpose is that the constructor rejects it. The current tree builds that string at
+runtime so no new commit carries it, and the history was deliberately left alone rather than
+rewritten for a harmless literal. Recorded here so nobody has to guess.
+
 ## What neither adapter can prove here
 
 No request in this repository reaches Stripe or Paymob, and no genuinely provider-signed callback
