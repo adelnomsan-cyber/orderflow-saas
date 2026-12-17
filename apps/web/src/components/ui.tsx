@@ -21,9 +21,11 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primar
 
 export function Button({ variant = 'primary', className = '', ...props }: ButtonProps) {
   const styles: Record<string, string> = {
-    primary: 'bg-blue-600 text-white hover:bg-blue-700 disabled:bg-blue-300',
-    ghost: 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50',
-    danger: 'bg-red-600 text-white hover:bg-red-700 disabled:bg-red-300',
+    // Disabled state is a quiet grey, not a washed-out version of the brand colour: a pale
+    // blue button reads as "broken" rather than "not yet".
+    primary: 'bg-blue-600 text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500',
+    ghost: 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 disabled:bg-slate-50 disabled:text-slate-400',
+    danger: 'bg-red-600 text-white hover:bg-red-700 disabled:bg-slate-200 disabled:text-slate-500',
   };
   return (
     <button

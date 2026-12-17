@@ -49,6 +49,15 @@ export function InventoryPage() {
 
   const nameOf = (productId: string) => products.data?.items.find((product) => product.id === productId)?.name ?? productId.slice(0, 8);
 
+  // One quiet line that says what the disabled button is waiting for.
+  const missing = !form.productId
+    ? 'Choose a product first'
+    : !form.warehouseId && !(warehouses.data?.items.length ?? 0)
+      ? 'Choose a warehouse first'
+      : !form.quantity
+        ? 'Enter a quantity'
+        : null;
+
   return (
     <div className="space-y-4">
       <Section title="Stock">
@@ -112,6 +121,7 @@ export function InventoryPage() {
             >
               {adjust.isPending ? 'Saving...' : 'Apply adjustment'}
             </Button>
+            {missing ? <p className="text-center text-xs text-slate-500">{missing}</p> : null}
           </Card>
         </Section>
       ) : null}
