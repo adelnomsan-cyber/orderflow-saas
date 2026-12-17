@@ -234,6 +234,7 @@ export interface PaymentRepository {
     provider: string;
     providerAccount: string;
     externalId: string | null;
+    providerTransactionId?: string | null;
     amountMinor: bigint;
     currency: string;
     status: PaymentStatus;
@@ -251,7 +252,7 @@ export interface PaymentRepository {
   update(
     tenantId: string,
     id: string,
-    patch: Partial<Pick<PaymentRecord, 'status' | 'externalId' | 'failureCode'>>,
+    patch: Partial<Pick<PaymentRecord, 'status' | 'externalId' | 'providerTransactionId' | 'failureCode'>>,
   ): Promise<PaymentRecord>;
 }
 

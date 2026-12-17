@@ -1,117 +1,89 @@
 # OrderFlow
 
-Multi-tenant order and inventory management SaaS: a modular monolith with an Express API, a
-separately deployable worker, PostgreSQL as the source of truth, and a test suite that covers
-the correctness and security scenarios in the specification.
+Multi-tenant order and inventory management for small shops, built as a modular monolith: an
+Express API, a separately deployable worker, PostgreSQL as the source of truth, and a mobile
+first React client. One deployable stack, no microservice tax.
 
-This repository is the P0 core release. What is implemented, what is not, and how it was
-verified are listed below rather than left for a reviewer to discover.
+<p align="center">
+  <img src="docs/screenshots/orderflow-02-dashboard-top.png" width="270" alt="Dashboard on a phone" />
+  <img src="docs/screenshots/orderflow-03-orders-top.png" width="270" alt="Order list on a phone" />
+  <img src="docs/screenshots/orderflow-05-stock-top.png" width="270" alt="Stock on a phone" />
+</p>
 
-## Stack
+## The problem it solves
 
-- Node.js 22, TypeScript strict, Express 5, Zod, Pino
-- PostgreSQL 16 with Prisma (schema + migrations), raw SQL for locks and RLS
-- Redis + BullMQ for the outbox relay and notifications (two Redis instances: queue and cache)
-- Argon2id passwords, short-lived JWT access tokens, opaque rotating refresh tokens
-- Vitest + Supertest for unit, integration and end-to-end tests; k6 for load
+A small shop selling online and in person needs three things to agree at all times: what is in
+stock, what has been ordered, and what has been paid. When they disagree, the shop oversells
+something it does not have, or charges someone twice, or refunds money it never captured. Each
+of those is a conversation with an angry customer, and most of them start with two people
+editing the same row.
 
-## Quick start (no database needed)
+OrderFlow is built around the three places where that goes wrong:
 
-```bash
-npm ci            # installs workspaces and generates the Prisma client (postinstall)
-npm test          # 99 tests against the in-memory store; no services, no .env needed
-npm run dev       # API on http://localhost:3000
-```
+- **The last unit.** Two buyers, one unit left. The order that loses the race is told no,
+  cleanly, and stock never goes negative. Row locks taken in a deterministic order plus a
+  database check constraint make the outcome the same however the requests interleave.
+- **The duplicate charge.** A retried request, a redelivered webhook, a customer who taps twice.
+  Idempotency keys on the write path and a durable webhook dedupe table make the second attempt
+  a no-op that returns the first result.
+- **The refund that is more than the payment.** Refunds are capped at what was captured, counted
+  across concurrent requests, and a capture that arrives after the reservation expired is
+  refunded automatically instead of shipping goods nobody reserved.
 
-That is the whole setup: a fresh clone with no `.env`, no PostgreSQL and no Redis runs the
-suite and the API. `npm ci` generates the Prisma client for you; if you install with
-`--ignore-scripts` you must run `npx prisma generate` yourself.
+Tenant isolation is not a convention here either: row level security in PostgreSQL means a query
+that forgets `where tenant_id = ...` still cannot read another shop's rows.
 
-Try it with curl:
-
-```bash
-curl -s localhost:3000/health/live
-curl -s -X POST localhost:3000/api/v1/auth/register -H 'content-type: application/json' \
-  -d '{"email":"you@example.com","password":"Str0ngPassword!23","displayName":"You","organizationName":"My Shop"}'
-```
-
-With `EXPOSE_DEV_TOKENS=true` (the default in `.env.example`, and what the tests use) the
-register response carries `devVerificationToken`; post it to `/auth/verify-email`, then log in.
-In production that flag is rejected at startup, and the token only goes out by mail.
-
-## Quick start (full stack)
+## Run it
 
 ```bash
-cp .env.example .env      # set JWT_SECRET; compose sets NODE_ENV=production and EXPOSE_DEV_TOKENS=false
-docker compose up --build # api, worker, postgres, redis-queue, redis-cache, mailcatcher
-npm run db:migrate        # prisma migrate deploy
-npm run db:seed           # two demo tenants with products, stock and orders
+cp .env.example .env && docker compose up --build
 ```
 
-Compose runs the API and worker with `STORE=postgres` against the database service, so this
-quick start is the real path: PostgreSQL, row level security available, nothing lost on restart.
-The same sequence is executed on every push by the `compose-smoke` CI job, which builds the
-stack, migrates, seeds, waits for readiness and runs `scripts/smoke.sh` through the proxy.
-
-Open http://localhost:8080 for the app (Nginx serves the built client and proxies `/api` to
-the API container, so the browser only ever talks to one origin). Mail catcher UI:
-http://localhost:1080. API health: `/health/live`, `/health/ready`.
-
-Seeded demo accounts (password `Str0ngPassword!23`): `owner@northwind.demo` (Northwind Supply,
-USD) and `owner@kite.demo` (Kite Hardware, EUR).
-
-### Proving the PostgreSQL path without a database server
+Then open http://localhost:8080, and migrate plus seed with the same commands the deployment doc
+uses:
 
 ```bash
-npx tsx scripts/verify-postgres.ts
+docker compose exec -T api npx prisma migrate deploy
+docker compose exec -T api npm run db:seed
 ```
 
-Starts an embedded PostgreSQL, applies both migrations, runs the seed, then drives the API
-through registration, the last-unit race, payment, shipment, delivery, a refund, the reports,
-the audit trail and a cross-tenant read. It prints one line per check and exits non-zero on the
-first failure.
+Demo accounts after seeding, password `Str0ngPassword!23`: `owner@northwind.demo` (Northwind
+Supply, USD) and `owner@kite.demo` (Kite Hardware, EUR). They are demo accounts on purpose: the
+login screen names them, and nothing in the seed resembles a real customer.
 
-## Deploying it somewhere free
-
-The stack is three containers plus two managed services, and every knob is an environment
-variable, so the same images run anywhere that can host containers:
-
-| Piece | What it needs | Free-tier shape |
-| --- | --- | --- |
-| `web` | any container host | a small always-on container or static host serving `apps/web/dist` |
-| `api` | Node 22, 512 MB is enough for the demo | one small container, `STORE=postgres`, `EXPOSE_DEV_TOKENS=false` |
-| `worker` | same image family as the API | one small container, or scale to zero for a demo |
-| PostgreSQL | a managed instance with backups | the smallest managed Postgres |
-| Redis | optional for the demo | omit it: the worker falls back to an in-process queue |
-
-Set at minimum `DATABASE_URL`, `JWT_SECRET` (32+ random characters), `APP_ORIGIN` (the public
-URL of the web container), `PAYMENT_WEBHOOK_SECRET`, and `NODE_ENV=production`; the API
-refuses to start in production with the development JWT secret or with `EXPOSE_DEV_TOKENS` on.
-Run `npx prisma migrate deploy` once and `npm run db:seed` for the demo tenants.
-
-The step-by-step walkthrough - exact commands, the environment variables production requires,
-the order to run them in, verification, update and rollback - is in
-[docs/deployment.md](docs/deployment.md). Nothing here has been deployed yet, and no hosting
-account exists; the first deploy is a separate, deliberate step.
+Without Docker: `npm install`, `cp .env.example .env`, then `npm run dev` for the API on :3000
+and `npm run web:dev` for the client on :5173. With `STORE=memory` that needs no database at
+all, which is how most of the tests run.
 
 ## Architecture
 
 ```
-apps/api      HTTP layer: config, middleware, routers, services per module
-apps/worker   outbox relay, notification consumer, reservation expiry
-packages/domain      pure business rules (no Express, no Prisma, no SDKs)
-packages/contracts   Zod request schemas shared by the API and its clients
-packages/db          records, repository interfaces, in-memory store
-prisma        schema, migrations, seed
-tests         integration, e2e and load
-docs          architecture, ERD, ADRs, API, security, benchmarks
+ browser (React, mobile first)
+        |
+        v
+   nginx :8080   serves the built client, proxies /api and /health
+        |
+        v
+   apps/api :3000  Express 5: request id -> auth -> tenant membership -> capability
+        |          -> validation -> service -> domain rules -> repository
+        |
+        +--> packages/domain      pure rules: state machine, money, refunds, roles (no I/O)
+        +--> packages/contracts   Zod schemas shared by API and client
+        +--> packages/db          repository interfaces, Prisma adapter, in-memory adapter
+        |
+        v
+   PostgreSQL 16   schema, migrations, row level security, outbox table
+        ^
+        |
+   apps/worker     drains the outbox to the queue, sends notifications, expires reservations
 ```
 
-Request flow: browser → proxy → Express → request id → auth → tenant membership → capability
-→ validation → controller → service/domain → repository → PostgreSQL (+ outbox row in the same
-transaction). The worker drains the outbox to Redis/BullMQ and runs the expiry scan.
+The API and the worker share the domain and the store; only the worker runs background work, so
+a slow notification cannot hold a request open. The outbox row is written in the same
+transaction as the business change, which is why an email can be late but never lost or doubled.
 
-Decisions and their trade-offs are recorded in `docs/adr/`.
+Decisions and their trade-offs are in `docs/adr/`: the modular monolith, the outbox, the
+in-memory store for tests, row level security, and the provider choices.
 
 ## API
 
@@ -138,12 +110,27 @@ Lists are cursor paginated on `(created_at, id)`, default 25, max 100.
 
 ## What is verified
 
-`npm run verify` runs lint, typecheck and the coverage gate. The suite maps to the acceptance
-criteria:
+`npm run verify` runs lint, both typechecks, 134 tests with coverage, and the web build. Four
+claims are worth more than the rest, so each has a test that fails if it stops being true:
+
+| Claim | Proof |
+| --- | --- |
+| Two buyers racing for the last unit: one wins, stock never goes negative | `tests/integration/orders.test.ts`, last-unit race; the loser gets `INSUFFICIENT_STOCK` and the ledger still adds up |
+| A tenant cannot read another tenant's rows, even with the application layer bypassed | `tests/integration/rls.test.ts`: 9 assertions against real PostgreSQL as a non-owner role, no context returns nothing, cross-tenant `SELECT`, `UPDATE` and `INSERT` all refused |
+| Refunds can never exceed what was captured, including concurrent refunds | `tests/integration/payments.test.ts`, refund ceiling and concurrent refunds |
+| A redelivered webhook or a retried request is a no-op | `tests/integration/payments.test.ts` and `worker.test.ts`: duplicate delivery processed once, same idempotency key returns the first result |
+
+Two more run outside the test runner: `npx tsx scripts/verify-postgres.ts` walks the whole order
+journey against a real PostgreSQL (migrations, seed, capture, shipment, refund, reports, audit,
+cross-tenant read), and `npx tsx scripts/verify-seed.ts` proves the demo seed runs as the
+non-owner application role. CI additionally runs `scripts/check-migration-drift.ts`, an audit
+gate, the three container builds, and the compose stack end to end.
+
+The suite maps to the acceptance criteria:
 
 | AC | Test |
 | --- | --- |
-| AC-01 | `README` quick start plus CI migration smoke |
+| AC-01 | this quick start, executed on every push by the `compose-smoke` CI job |
 | AC-02 | `tests/integration/auth.test.ts` |
 | AC-03 | `tests/integration/tenancy.test.ts` |
 | AC-04 | `tests/integration/tenancy.test.ts` |
@@ -158,17 +145,19 @@ criteria:
 | AC-13 | `tests/e2e/demo-flow.test.ts` |
 | AC-14 | `.github/workflows/ci.yml` (lint, typecheck, tests, migration drift, audit, all three images, and `compose-smoke` which runs the compose stack end to end) |
 
-Coverage at the time of writing: statements 85.5%, branches 72%, functions 87.2%, lines 89.2%.
+Coverage at the time of writing: statements 86.1%, branches 72.3%, functions 88.2%, lines 89.3%.
 The domain package is above 95%.
 
-## If something fails
+## Performance, measured
 
-| Symptom | Cause and fix |
-| --- | --- |
-| `Cannot find module '.prisma/client/default'` | The client was not generated. Run `npx prisma generate`, or reinstall without `--ignore-scripts`. |
-| `Invalid configuration: ...` at startup | A required variable is missing or malformed; the message names the field. |
-| `prisma migrate deploy` cannot connect | `DATABASE_URL` is wrong or PostgreSQL is not up. The config falls back to the compose default only for `generate`/`validate`. |
-| `STORE=postgres requires DATABASE_URL` | Set it, or leave `STORE=memory` for the demo. |
+Real numbers, with the machine they were measured on, are in
+[docs/benchmarks/README.md](docs/benchmarks/README.md): 81 requests per second, zero errors and
+every correctness invariant intact at 50 concurrent users on a 1 vCPU box shared with
+PostgreSQL. The spec's p95 targets are met at 5 users and missed at 50 on that hardware, which
+that document says plainly along with what it could not measure.
+
+To run the load test from another machine, `tests/load/README.md` has the k6 command and the
+three settings that would otherwise poison a remote run.
 
 ## Known limitations
 
@@ -215,4 +204,4 @@ Stated plainly, because a portfolio project should not overclaim:
 
 ## License
 
-Unlicensed, private work in progress. Ownership and license to be agreed before publishing.
+MIT, see [LICENSE](LICENSE).

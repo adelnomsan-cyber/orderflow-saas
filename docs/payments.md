@@ -34,10 +34,12 @@ of failing somewhere inside the gateway. Everything else is in place and tested.
 - The webhook route accepts the signature in a header or in the query string, so Paymob's
   `?hmac=` reaches the adapter without a second route.
 - Refunds are keyed by **transaction id**, which only exists after the customer pays. The
-  adapter remembers it from the verified callback and accepts `txn:<id>` explicitly; a refund
-  for an order it has never seen a callback for is refused with an explanation rather than a
-  wrong transaction. Persisting the transaction id on the payment row is the next step when the
-  Integration ID lands.
+  verified callback writes it to `payments.provider_transaction_id` (migration 0004), and the
+  service hands it back to the adapter as `txn:<id>` when a refund is requested. So a refund
+  works from any process, including one that started after the callback arrived; the adapter's
+  in-memory map is only a fallback for an id it has not persisted yet. A test proves exactly
+  this: one provider instance receives the callback, a second instance built on the same store
+  issues the refund, and the request that reaches Paymob carries the right transaction id.
 - Test cards Paymob publishes for test integration IDs (all name `Test Account`, expiry 01/39,
   CVV 123): Mastercard `5123456789012346` and `5123450000000008`, Visa `4111111111111111`.
   Wallet test number `01010101010`, MPIN `123456`, OTP `123456`. The suite signs a callback for

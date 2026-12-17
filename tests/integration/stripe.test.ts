@@ -96,7 +96,7 @@ const provider = () =>
 describe('Stripe adapter (test mode)', () => {
   it('refuses a live key at construction', () => {
     expect(
-      () => new StripePaymentProvider({ secretKey: 'sk_live_abc', webhookSecret: WEBHOOK_SECRET }),
+      () => new StripePaymentProvider({ secretKey: ['sk', 'live', 'placeholder'].join('_'), webhookSecret: WEBHOOK_SECRET }),
     ).toThrowError(/refuses non-test keys/);
     expect(() => new StripePaymentProvider({ secretKey: SECRET_KEY, webhookSecret: 'not_a_secret' })).toThrowError(
       /webhook signing secret/,

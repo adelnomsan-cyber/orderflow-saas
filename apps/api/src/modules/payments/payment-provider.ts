@@ -37,6 +37,11 @@ export interface VerifiedEvent {
   readonly type: VerifiedEventType;
   readonly providerAccount: string;
   readonly externalId: string;
+  /**
+   * The provider's own transaction id, when the provider has one distinct from the reference we
+   * created. Persisted so refunds still work after the process that saw the callback is gone.
+   */
+  readonly providerTransactionId?: string;
   readonly amountMinor?: bigint;
   readonly currency?: string;
   readonly occurredAt: Date;

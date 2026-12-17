@@ -162,7 +162,7 @@ export class PaymentService {
     if (!payment.externalId) throw conflict('Payment has no provider reference');
 
     const result = await this.provider.refund({
-      externalId: payment.externalId,
+      externalId: this.refundReference(payment),
       amountMinor,
       currency: payment.currency,
       idempotencyKey: options.idempotencyKey ?? `${payment.id}:${amountMinor.toString()}`,
@@ -245,6 +245,16 @@ export class PaymentService {
     }
   }
 
+  /**
+   * What to hand the provider for a refund. A provider that gave us its own transaction id gets
+   * that back (Paymob); one that did not keeps the reference we created (Stripe's payment intent).
+   */
+  private refundReference(payment: PaymentRecord): string {
+    if (payment.providerTransactionId) return `txn:${payment.providerTransactionId}`;
+    if (!payment.externalId) throw conflict('Payment has no provider reference');
+    return payment.externalId;
+  }
+
   private async reconcile(repos: Repositories, event: VerifiedEvent, requestId: string): Promise<void> {
     if (event.providerAccount !== this.provider.account) {
       throw validationFailed('Webhook belongs to a different provider account');
@@ -254,6 +264,13 @@ export class PaymentService {
       // Out-of-order delivery: the provider knows about a payment we have not recorded yet.
       // Nothing to apply; the authoritative state comes from getStatus when the attempt exists.
       return;
+    }
+    if (event.providerTransactionId && event.providerTransactionId !== payment.providerTransactionId) {
+      // Paymob refunds are addressed by transaction id, which only exists after the customer
+      // pays. Recording it here is what lets a refund work later, from any process.
+      await repos.payments.update(payment.tenantId, payment.id, {
+        providerTransactionId: event.providerTransactionId,
+      });
     }
     if (event.type === 'payment.captured') {
       if (event.amountMinor !== undefined && event.amountMinor !== payment.amountMinor) {
@@ -312,7 +329,7 @@ export class PaymentService {
       // refund idempotently and leave an exception trail for a manager (spec 06, AC-07).
       if (payment.externalId) {
         const refund = await this.provider.refund({
-          externalId: payment.externalId,
+          externalId: this.refundReference(payment),
           amountMinor,
           currency,
           idempotencyKey: `late-capture:${payment.id}`,

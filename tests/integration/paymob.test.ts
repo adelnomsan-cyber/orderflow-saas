@@ -1,6 +1,11 @@
 import { createHmac } from 'node:crypto';
+import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { createApp } from '../../apps/api/src/app';
+import { createContainer } from '../../apps/api/src/container';
+import { createLogger } from '../../apps/api/src/core/logger';
 import { PaymobPaymentProvider } from '../../apps/api/src/modules/payments/paymob-payment-provider';
+import { createAccount, createCustomer, createHarness, createOrder, createProduct, receiveStock } from '../support/test-app';
 
 /**
  * Paymob adapter.
@@ -164,6 +169,7 @@ describe('Paymob adapter', () => {
       eventId: 'paymob:555123',
       type: 'payment.captured',
       externalId: 'order:987654',
+      providerTransactionId: '555123',
       amountMinor: 2500n,
       currency: 'EGP',
     });
@@ -241,5 +247,80 @@ describe('Paymob adapter', () => {
     const { provider } = createProvider();
     await expect(provider.getStatus('txn:555')).resolves.toEqual({ status: 'CAPTURED', amountMinor: 2500n, currency: 'EGP' });
     await expect(provider.getStatus('order:unknown')).resolves.toEqual({ status: 'UNKNOWN' });
+  });
+
+  it('records the transaction id on the payment, so a refund works from a process that never saw the callback', async () => {
+    const first = createProvider();
+    const harness = createHarness(
+      {
+        PAYMENT_PROVIDER: 'paymob',
+        PAYMOB_SECRET_KEY: SECRET_KEY,
+        PAYMOB_PUBLIC_KEY: PUBLIC_KEY,
+        PAYMOB_HMAC_SECRET: HMAC_SECRET,
+        PAYMOB_INTEGRATION_ID: INTEGRATION_ID,
+      },
+      { payments: first.provider },
+    );
+
+    const owner = await createAccount(harness, 'paymob@a.example');
+    const customer = await createCustomer(harness, owner);
+    const productId = await createProduct(harness, owner, { sku: 'PAYMOB-1', name: 'Widget', priceMinor: '2500' });
+    await receiveStock(harness, owner, productId, 5);
+    const order = await createOrder(harness, owner, { customerId: customer, items: [{ productId, quantity: 1 }] });
+    expect(order.status).toBe(201);
+
+    const payment = await request(harness.app)
+      .post(`/api/v1/tenants/${owner.tenantId}/orders/${order.body.id}/payments`)
+      .set('authorization', `Bearer ${owner.accessToken}`)
+      .send({});
+    expect(payment.status).toBe(201);
+    expect(payment.body.status).toBe('PENDING');
+    expect(payment.body.externalId).toBe('order:987654');
+
+    // Paymob reports the capture with its signature in the query string. The currency is the
+    // tenant's, which the service checks against the attempt.
+    const callback = transactionCallback({ currency: 'USD' });
+    const hook = await request(harness.app)
+      .post('/api/v1/webhooks/payments/paymob')
+      .query({ hmac: sign(callback) })
+      .set('content-type', 'application/json')
+      .send(JSON.stringify(callback));
+    expect(hook.status).toBe(200);
+
+    const paid = await request(harness.app)
+      .get(`/api/v1/tenants/${owner.tenantId}/orders/${order.body.id}`)
+      .set('authorization', `Bearer ${owner.accessToken}`)
+      .expect(200);
+    expect(paid.body.state).toBe('PAID');
+
+    // The transaction id is now on the payment row, not only in the adapter's memory.
+    const payments = await request(harness.app)
+      .get(`/api/v1/tenants/${owner.tenantId}/orders/${order.body.id}/payments`)
+      .set('authorization', `Bearer ${owner.accessToken}`)
+      .expect(200);
+    const recorded = (payments.body.items ?? payments.body) as { id: string; providerTransactionId: string | null }[];
+    expect(recorded[0]?.providerTransactionId).toBe('555123');
+
+    // A different provider instance - as after a restart - has never seen the callback, and the
+    // refund still goes to the right transaction because the id came from the database.
+    const fresh = createProvider();
+    const restarted = createContainer({
+      config: harness.config,
+      store: harness.store,
+      payments: fresh.provider,
+      logger: createLogger('silent'),
+    });
+    const refund = await request(createApp(restarted))
+      .post(`/api/v1/tenants/${owner.tenantId}/payments/${payment.body.id}/refunds`)
+      .set('authorization', `Bearer ${owner.accessToken}`)
+      .send({ amountMinor: '2500', reason: 'customer changed their mind' });
+    expect(refund.status).toBe(201);
+    expect(refund.body.status).toBe('SUCCEEDED');
+
+    const refundCall = fresh.requests.at(-1)!;
+    expect(refundCall.path).toBe('/api/acceptance/void_refund/refund');
+    expect(JSON.parse(refundCall.body)).toEqual({ transaction_id: '555123', amount_cents: 2500 });
+    // The instance that received the callback was not asked to refund.
+    expect(first.requests.filter((call) => call.path.includes('refund'))).toHaveLength(0);
   });
 });

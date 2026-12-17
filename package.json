@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "Multi-tenant order & inventory management SaaS (modular monolith)",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "workspaces": [
     "packages/*",
     "apps/api",

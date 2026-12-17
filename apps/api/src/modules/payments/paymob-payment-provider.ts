@@ -241,6 +241,7 @@ export class PaymobPaymentProvider implements PaymentProvider {
       type,
       providerAccount: this.account,
       externalId: `order:${orderId}`,
+      ...(transactionId ? { providerTransactionId: transactionId } : {}),
       ...(transaction.amount_cents !== undefined ? { amountMinor: BigInt(transaction.amount_cents) } : {}),
       ...(transaction.currency ? { currency: transaction.currency.toUpperCase() } : {}),
       occurredAt: transaction.created_at ? new Date(transaction.created_at) : new Date(),

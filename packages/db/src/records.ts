@@ -199,6 +199,7 @@ export interface PaymentRecord {
   provider: string;
   providerAccount: string;
   externalId: string | null;
+  providerTransactionId: string | null;
   amountMinor: bigint;
   currency: string;
   status: PaymentStatus;

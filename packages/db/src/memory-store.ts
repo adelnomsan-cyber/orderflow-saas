@@ -693,6 +693,7 @@ function buildRepositories(get: () => MemoryState): Repositories {
         provider: input.provider,
         providerAccount: input.providerAccount,
         externalId: input.externalId,
+        providerTransactionId: input.providerTransactionId ?? null,
         amountMinor: input.amountMinor,
         currency: input.currency,
         status: input.status,

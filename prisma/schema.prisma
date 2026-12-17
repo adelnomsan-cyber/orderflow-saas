@@ -421,6 +421,9 @@ model Payment {
   provider        String
   providerAccount String        @map("provider_account")
   externalId      String?       @map("external_id")
+  // The provider's own transaction id, learned from a verified callback. Paymob refunds are
+  // keyed by it, and it outlives the process that received the callback.
+  providerTransactionId String? @map("provider_transaction_id")
   amountMinor     BigInt        @map("amount_minor")
   currency        String        @db.VarChar(3)
   status          PaymentStatus @default(PENDING)

@@ -105,6 +105,9 @@ export const serializePayment = (payment: PaymentRecord) => ({
   currency: payment.currency,
   attemptNo: payment.attemptNo,
   externalId: payment.externalId,
+  // The provider's transaction id, once a verified callback has told us: useful when supporting
+  // a merchant who is looking at their provider dashboard.
+  providerTransactionId: payment.providerTransactionId,
   failureCode: payment.failureCode,
   createdAt: payment.createdAt.toISOString(),
 });
