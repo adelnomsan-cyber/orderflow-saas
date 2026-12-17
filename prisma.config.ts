@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { defineConfig, env } from 'prisma/config';
+import { defineConfig } from 'prisma/config';
 
 /**
  * Prisma 7 moves the connection URL out of schema.prisma.
@@ -18,6 +18,8 @@ export default defineConfig({
     seed: 'tsx prisma/seed.ts',
   },
   datasource: {
-    url: process.env.DATABASE_URL ?? env('DATABASE_URL') ?? FALLBACK_DATABASE_URL,
+    // env('DATABASE_URL') is deliberately not used: it throws when the variable is absent,
+    // which would break generate on a machine that has not configured a database yet.
+    url: process.env.DATABASE_URL ?? FALLBACK_DATABASE_URL,
   },
 });
