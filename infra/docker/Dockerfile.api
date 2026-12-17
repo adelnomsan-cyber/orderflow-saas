@@ -1,4 +1,8 @@
 # Multi-stage build: dependencies and build in one stage, non-root runtime in another.
+#
+# Order matters: the root postinstall runs `prisma generate`, so the schema and the Prisma
+# config have to be present before `npm ci`, not after. The explicit generate below stays as
+# well, so a skipped lifecycle script cannot ship an image without a client.
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -7,14 +11,21 @@ COPY packages/contracts/package.json packages/contracts/
 COPY packages/db/package.json packages/db/
 COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
+COPY apps/web/package.json apps/web/
+COPY prisma.config.ts ./
+COPY prisma/schema.prisma prisma/schema.prisma
 RUN npm ci --workspaces --include-workspace-root
-COPY tsconfig.json prisma.config.ts ./
+COPY tsconfig.json ./
 COPY prisma prisma
 COPY packages packages
 COPY apps/api apps/api
 RUN npx prisma generate
 RUN npx tsc --noEmit
 
+# The runtime stage ships the build stage's node_modules on purpose: the container runs
+# TypeScript through tsx, which is a development dependency. That is a demo-grade tradeoff -
+# a compiled build would let the runtime image drop devDependencies entirely - and it is
+# recorded here rather than left for someone to discover in the image size.
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app

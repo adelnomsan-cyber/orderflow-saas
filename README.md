@@ -189,9 +189,13 @@ Stated plainly, because a portfolio project should not overclaim:
   or critical advisories in the production closure and prints dev-only ones; clearing it means
   downgrading Prisma to 6.x, which is breaking, so it is a documented exception rather than a
   silent pass.
-- Neither container image has been built anywhere yet: this sandbox has no Docker. The build
-  steps were run against the exact file subset each Dockerfile copies, which is not the same
-  as building the image.
+- No container image has been built yet: this sandbox has no Docker daemon. Each Dockerfile's
+  command sequence was instead run in a directory containing only the files copied up to that
+  layer, including a real `npm ci` per image, which reproduced the ordering bug that broke the
+  first GitHub build and then proved the fix. That is not the same as building the image.
+- The runtime image ships development dependencies because it runs TypeScript through tsx. A
+  compiled build would slim it down; that is a deliberate demo-grade tradeoff, noted in the
+  Dockerfile.
 
 ## License
 

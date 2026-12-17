@@ -1,3 +1,5 @@
+# Same layering rule as the API image: schema and Prisma config before `npm ci`, because the
+# root postinstall generates the client.
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -6,8 +8,11 @@ COPY packages/contracts/package.json packages/contracts/
 COPY packages/db/package.json packages/db/
 COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
+COPY apps/web/package.json apps/web/
+COPY prisma.config.ts ./
+COPY prisma/schema.prisma prisma/schema.prisma
 RUN npm ci --workspaces --include-workspace-root
-COPY tsconfig.json prisma.config.ts ./
+COPY tsconfig.json ./
 COPY prisma prisma
 COPY packages packages
 COPY apps apps
