@@ -35,6 +35,23 @@ const readLocal = (): Preferences => {
   }
 };
 
+/**
+ * The server's answer wins, key by key. The cache is only there to paint the first frame without
+ * a flash; a stored value never overrides what the account says. A key the server has never been
+ * given falls back to the cache, so a brand new account keeps whatever this device was using.
+ */
+export function resolvePreferences(
+  server: Partial<Preferences> | undefined,
+  cached: Preferences,
+): Preferences {
+  const pick = <T extends string>(remote: unknown, allowed: readonly T[], fallback: T): T =>
+    allowed.includes(remote as T) ? (remote as T) : fallback;
+  return {
+    theme: pick(server?.theme, ['light', 'dark'] as const, cached.theme),
+    language: pick(server?.language, ['en', 'ar'] as const, cached.language),
+  };
+}
+
 const apply = (prefs: Preferences): void => {
   const root = document.documentElement;
   root.dataset.theme = prefs.theme;
@@ -68,23 +85,25 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     await api('/auth/preferences', { method: 'PATCH', body: next }).catch(() => undefined);
   }, []);
 
+  /**
+   * Called once a session exists, on sign-in and on every restore. The account's choice wins and
+   * the cache is rewritten to match, so a change made on another device is picked up here on the
+   * next load. If the call fails - offline, or no session yet - the cached choice stands and the
+   * interface is still usable.
+   */
   const load = useCallback(async () => {
     try {
       const result = await api<{ preferences: Partial<Preferences> }>('/auth/preferences');
-      const merged: Preferences = {
-        theme: result.preferences.theme === 'dark' ? 'dark' : result.preferences.theme === 'light' ? 'light' : prefs.theme,
-        language:
-          result.preferences.language === 'ar' ? 'ar' : result.preferences.language === 'en' ? 'en' : prefs.language,
-      };
-      setPrefs(merged);
-      apply(merged);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      const resolved = resolvePreferences(result.preferences, readLocal());
+      setPrefs(resolved);
+      apply(resolved);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(resolved));
     } catch {
       // Not signed in yet, or offline: the device's own choice stands.
     } finally {
       setReady(true);
     }
-  }, [prefs.theme, prefs.language]);
+  }, []);
 
   const value = useMemo<PrefsValue>(
     () => ({

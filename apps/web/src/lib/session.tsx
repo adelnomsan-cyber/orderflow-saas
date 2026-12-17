@@ -83,6 +83,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const restored = await refreshSession();
         if (!restored || cancelled) return;
         setUser(restored.user);
+        // A returning visitor: the account's theme and language replace whatever this device
+        // had cached, which is what makes a change from another device show up here.
+        await adoptPreferences();
         await refreshTenants();
       } catch {
         // no session; the login screen is correct
@@ -93,7 +96,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [refreshTenants]);
+  }, [adoptPreferences, refreshTenants]);
 
   useEffect(() => {
     setTokenListener((token) => {
