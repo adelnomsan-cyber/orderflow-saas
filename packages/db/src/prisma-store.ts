@@ -112,7 +112,21 @@ function buildRepositories(db: Db): Repositories {
     async update(id, patch) {
       const user = await db.user.findUnique({ where: { id } });
       if (!user) throw notFound('User not found');
-      return (await db.user.update({ where: { id }, data: patch })) as UserRecord;
+      // Preferences are merged, not replaced, so a client that only knows about the theme cannot
+      // drop the language it has never heard of.
+      const { preferences, ...rest } = patch;
+      const data =
+        preferences === undefined
+          ? rest
+          : {
+              ...rest,
+              // Prisma types JSON as an input union; the value here is always a plain object.
+              preferences: {
+                ...(user.preferences as Record<string, unknown>),
+                ...preferences,
+              } as Prisma.InputJsonValue,
+            };
+      return (await db.user.update({ where: { id }, data })) as UserRecord;
     },
   };
 

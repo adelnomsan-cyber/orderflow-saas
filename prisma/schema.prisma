@@ -140,6 +140,8 @@ model User {
   email          String
   passwordHash   String     @map("password_hash")
   displayName    String     @map("display_name")
+  // Interface preferences: theme and language. Small, user owned, never tenant data.
+  preferences    Json       @default("{}")
   status         UserStatus @default(ACTIVE)
   verifiedAt     DateTime?  @map("verified_at") @db.Timestamptz(3)
   createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)

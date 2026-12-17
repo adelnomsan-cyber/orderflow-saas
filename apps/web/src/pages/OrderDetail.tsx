@@ -5,6 +5,7 @@ import { Badge, Button, Card, ErrorNote, Field, Loading, Section } from '../comp
 import { api, dateTime, money } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Order, Payment } from '../lib/types';
+import { t } from '../lib/i18n';
 
 export function OrderDetailPage() {
   const { orderId } = useParams();
@@ -64,31 +65,31 @@ export function OrderDetailPage() {
 
   return (
     <div className="space-y-4">
-      <button type="button" className="text-sm text-blue-600" onClick={() => navigate(-1)}>
+      <button type="button" className="text-sm text-brand-strong" onClick={() => navigate(-1)}>
         ← Back
       </button>
 
       <Card className="space-y-2">
         <div className="flex items-center justify-between">
-          <h1 className="text-lg font-semibold">Order #{data.number}</h1>
+          <h1 className="text-lg font-semibold">{t('orders.number')} #{data.number}</h1>
           <Badge value={data.state} />
         </div>
         <p className="text-2xl font-semibold">{money(data.totalMinor, data.currency)}</p>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-muted">
           Created {dateTime(data.createdAt)}
           {expiring ? ` · reservation expires ${expiring}` : ''}
         </p>
-        {data.shippedAt ? <p className="text-xs text-slate-500">Shipped {dateTime(data.shippedAt)}</p> : null}
-        {data.deliveredAt ? <p className="text-xs text-slate-500">Delivered {dateTime(data.deliveredAt)}</p> : null}
+        {data.shippedAt ? <p className="text-xs text-muted">{t('orders.shippedOn')} {dateTime(data.shippedAt)}</p> : null}
+        {data.deliveredAt ? <p className="text-xs text-muted">{t('orders.deliveredOn')} {dateTime(data.deliveredAt)}</p> : null}
       </Card>
 
-      <Section title="Items">
-        <Card className="divide-y divide-slate-100">
+      <Section title={t('orders.items')}>
+        <Card className="divide-y divide-line">
           {data.items.map((item) => (
             <div key={item.productId} className="flex items-center justify-between py-2 text-sm">
               <div>
                 <p className="font-medium">{item.name}</p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-muted">
                   {item.sku} · {item.quantity} × {money(item.unitPriceMinor, data.currency)}
                 </p>
               </div>
@@ -99,31 +100,31 @@ export function OrderDetailPage() {
       </Section>
 
       {can('orders.write') ? (
-        <Section title="Payments">
+        <Section title={t('orders.payments')}>
           {payments.isLoading ? (
             <Loading />
           ) : payment ? (
             <Card className="space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">Attempt {payment.attemptNo}</span>
+                <span className="text-sm font-medium">{t('orders.attempt')} {payment.attemptNo}</span>
                 <Badge value={payment.status} />
               </div>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-muted">
                 {payment.provider} · {money(payment.amountMinor, payment.currency)}
                 {payment.failureCode ? ` · ${payment.failureCode}` : ''}
               </p>
             </Card>
           ) : (
-            <p className="text-sm text-slate-500">No payment attempt yet.</p>
+            <p className="text-sm text-muted">{t('orders.noPayment')}</p>
           )}
         </Section>
       ) : null}
 
-      <Section title="Actions">
+      <Section title={t('common.actions')}>
         <div className="flex flex-wrap gap-2">
           {data.state === 'PENDING_PAYMENT' ? (
             <>
-              <Button onClick={action(`/orders/${data.id}/payments`, { outcome: 'SUCCESS' })}>Take payment</Button>
+              <Button onClick={action(`/orders/${data.id}/payments`, { outcome: 'SUCCESS' })}>{t('orders.takePayment')}</Button>
               <Button variant="ghost" onClick={action(`/orders/${data.id}/payments`, { outcome: 'FAILURE' })}>
                 Simulate decline
               </Button>
@@ -133,17 +134,17 @@ export function OrderDetailPage() {
             </>
           ) : null}
           {data.state === 'PAID' && can('orders.fulfill') ? (
-            <Button onClick={action(`/orders/${data.id}/process`)}>Start processing</Button>
+            <Button onClick={action(`/orders/${data.id}/process`)}>{t('orders.startProcessing')}</Button>
           ) : null}
           {data.state === 'PROCESSING' && can('orders.fulfill') ? (
-            <Button onClick={action(`/orders/${data.id}/ship`)}>Mark shipped</Button>
+            <Button onClick={action(`/orders/${data.id}/ship`)}>{t('orders.markShipped')}</Button>
           ) : null}
           {data.state === 'SHIPPED' && can('orders.fulfill') ? (
-            <Button onClick={action(`/orders/${data.id}/deliver`)}>Mark delivered</Button>
+            <Button onClick={action(`/orders/${data.id}/deliver`)}>{t('orders.markDelivered')}</Button>
           ) : null}
         </div>
         {data.state !== 'PENDING_PAYMENT' && !['PAID', 'PROCESSING', 'SHIPPED'].includes(data.state) ? (
-          <p className="text-sm text-slate-500">This order is closed. Nothing left to do.</p>
+          <p className="text-sm text-muted">{t('orders.closed')}</p>
         ) : null}
 
         {can('refunds.write') && payment?.status === 'CAPTURED' ? (
@@ -157,7 +158,7 @@ export function OrderDetailPage() {
               hint="A full refund cancels a paid order through the refund workflow."
             />
             <Button variant="ghost" className="w-full" disabled={!refundAmount || refund.isPending} onClick={() => refund.mutate()}>
-              {refund.isPending ? 'Refunding...' : 'Refund'}
+              {refund.isPending ? t('common.refunding') : t('orders.refund')}
             </Button>
           </Card>
         ) : null}

@@ -40,6 +40,7 @@ export interface PublicUser {
   readonly email: string;
   readonly displayName: string;
   readonly emailVerified: boolean;
+  readonly preferences: Record<string, unknown>;
 }
 
 const normalizeEmail = (email: string): string => email.trim().toLowerCase();
@@ -49,6 +50,7 @@ export const toPublicUser = (user: UserRecord): PublicUser => ({
   email: user.email,
   displayName: user.displayName,
   emailVerified: user.verifiedAt !== null,
+  preferences: user.preferences ?? {},
 });
 
 /**

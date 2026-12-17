@@ -5,6 +5,8 @@ import { Badge, Button, Card, Empty, ErrorNote, Field, Loading, Section, Select 
 import { api, money } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Customer, Order, OrderState, Page, Product } from '../lib/types';
+import { t } from '../lib/i18n';
+import { stateLabel } from '../components/ui';
 
 const STATES: (OrderState | '')[] = ['', 'PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'EXPIRED'];
 
@@ -64,19 +66,19 @@ export function OrdersPage() {
   return (
     <div className="space-y-4">
       <Section
-        title="Orders"
+        title={t('orders.title')}
         action={
           can('orders.write') ? (
             <Button variant="ghost" onClick={() => setShowForm((open) => !open)}>
-              {showForm ? 'Close' : 'New order'}
+              {showForm ? t('common.close') : t('orders.new')}
             </Button>
           ) : null
         }
       >
-        <Select label="Filter by state" value={state} onChange={(event) => setState(event.target.value as OrderState | '')}>
+        <Select label={t('orders.filter')} value={state} onChange={(event) => setState(event.target.value as OrderState | '')}>
           {STATES.map((option) => (
             <option key={option || 'all'} value={option}>
-              {option === '' ? 'All states' : option.replace(/_/g, ' ').toLowerCase()}
+              {option === '' ? t('orders.allStates') : stateLabel(option)}
             </option>
           ))}
         </Select>
@@ -84,8 +86,8 @@ export function OrdersPage() {
 
       {showForm ? (
         <Card className="space-y-3">
-          <Select label="Customer" value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
-            <option value="">Choose a customer</option>
+          <Select label={t('common.customer')} value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
+            <option value="">{t('orders.chooseCustomer')}</option>
             {customers.data?.items.map((customer) => (
               <option key={customer.id} value={customer.id}>
                 {customer.name}
@@ -94,24 +96,24 @@ export function OrdersPage() {
           </Select>
           <div className="flex gap-2">
             <div className="flex-1">
-              <Field label="New customer" name="newCustomer" value={newCustomer} onChange={(event) => setNewCustomer(event.target.value)} />
+              <Field label={t('orders.newCustomer')} name="newCustomer" value={newCustomer} onChange={(event) => setNewCustomer(event.target.value)} />
             </div>
             <Button variant="ghost" className="mt-6" disabled={!newCustomer || addCustomer.isPending} onClick={() => addCustomer.mutate()}>
               Add
             </Button>
           </div>
-          <Select label="Product" value={productId} onChange={(event) => setProductId(event.target.value)}>
-            <option value="">Choose a product</option>
+          <Select label={t('common.product')} value={productId} onChange={(event) => setProductId(event.target.value)}>
+            <option value="">{t('orders.chooseProduct')}</option>
             {products.data?.items.map((product) => (
               <option key={product.id} value={product.id}>
                 {product.name} ({money(product.priceMinor, activeTenant?.currency)})
               </option>
             ))}
           </Select>
-          <Field label="Quantity" name="quantity" inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+          <Field label={t('common.quantity')} name="quantity" inputMode="numeric" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
           <ErrorNote error={error} />
           <Button className="w-full" disabled={createOrder.isPending || !customerId || !productId} onClick={() => createOrder.mutate()}>
-            {createOrder.isPending ? 'Creating...' : 'Create order and reserve stock'}
+            {createOrder.isPending ? t('common.creating') : t('orders.createReserve')}
           </Button>
         </Card>
       ) : null}
@@ -121,7 +123,7 @@ export function OrdersPage() {
       ) : orders.error ? (
         <ErrorNote error={orders.error} />
       ) : orders.data!.items.length === 0 ? (
-        <Empty title="No orders yet" hint="Create one above; stock is reserved in the same transaction." />
+        <Empty title={t('orders.empty')} hint={t('products.emptyHint')} />
       ) : (
         <div className="space-y-2">
           {orders.data!.items.map((order) => (
@@ -131,7 +133,7 @@ export function OrdersPage() {
                   <p className="text-sm font-medium">
                     #{order.number} · {money(order.totalMinor, order.currency)}
                   </p>
-                  <p className="truncate text-xs text-slate-500">
+                  <p className="truncate text-xs text-muted">
                     {order.items.length} item{order.items.length === 1 ? '' : 's'} · {new Date(order.createdAt).toLocaleDateString()}
                   </p>
                 </div>

@@ -4,6 +4,7 @@ import { Button, Card, Empty, ErrorNote, Field, Loading, Section, Select } from 
 import { api } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { InventoryRow, Page, Product, Warehouse } from '../lib/types';
+import { t } from '../lib/i18n';
 
 export function InventoryPage() {
   const { activeTenant, can } = useSession();
@@ -51,33 +52,33 @@ export function InventoryPage() {
 
   // One quiet line that says what the disabled button is waiting for.
   const missing = !form.productId
-    ? 'Choose a product first'
+    ? t('orders.chooseProductFirst')
     : !form.warehouseId && !(warehouses.data?.items.length ?? 0)
-      ? 'Choose a warehouse first'
+      ? t('orders.chooseWarehouseFirst')
       : !form.quantity
-        ? 'Enter a quantity'
+        ? t('orders.enterQuantity')
         : null;
 
   return (
     <div className="space-y-4">
-      <Section title="Stock">
+      <Section title={t('stock.title')}>
         {inventory.isLoading ? (
           <Loading />
         ) : inventory.error ? (
           <ErrorNote error={inventory.error} />
         ) : inventory.data!.items.length === 0 ? (
-          <Empty title="No stock recorded" hint="Receive stock below and it shows up here." />
+          <Empty title={t('stock.receive')} hint={t('stock.emptyHint')} />
         ) : (
           <div className="space-y-2">
             {inventory.data!.items.map((row) => (
               <Card key={`${row.warehouseId}-${row.productId}`} className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium">{nameOf(row.productId)}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted">
                     on hand {row.onHand} · reserved {row.reserved}
                   </p>
                 </div>
-                <span className={`text-sm font-semibold ${row.available <= 5 ? 'text-amber-700' : 'text-slate-800'}`}>
+                <span className={`text-sm font-semibold ${row.available <= 5 ? 'text-amber-700' : 'text-ink'}`}>
                   {row.available} available
                 </span>
               </Card>
@@ -87,17 +88,17 @@ export function InventoryPage() {
       </Section>
 
       {can('inventory.write') ? (
-        <Section title="Receive or adjust">
+        <Section title={t('stock.receiveAdjust')}>
           <Card className="space-y-3">
-            <Select label="Product" value={form.productId} onChange={(event) => setForm({ ...form, productId: event.target.value })}>
-              <option value="">Choose a product</option>
+            <Select label={t('common.product')} value={form.productId} onChange={(event) => setForm({ ...form, productId: event.target.value })}>
+              <option value="">{t('orders.chooseProduct')}</option>
               {products.data?.items.map((product) => (
                 <option key={product.id} value={product.id}>
                   {product.name} ({product.sku})
                 </option>
               ))}
             </Select>
-            <Select label="Warehouse" value={form.warehouseId} onChange={(event) => setForm({ ...form, warehouseId: event.target.value })}>
+            <Select label={t('common.warehouse')} value={form.warehouseId} onChange={(event) => setForm({ ...form, warehouseId: event.target.value })}>
               {(warehouses.data?.items ?? []).map((warehouse) => (
                 <option key={warehouse.id} value={warehouse.id}>
                   {warehouse.name}
@@ -105,23 +106,23 @@ export function InventoryPage() {
               ))}
             </Select>
             <Field
-              label="Quantity"
+              label={t('common.quantity')}
               name="quantity"
               inputMode="numeric"
-              hint="Positive to receive, negative to write off."
+              hint={t('stock.reasonHint')}
               value={form.quantity}
               onChange={(event) => setForm({ ...form, quantity: event.target.value })}
             />
-            <Field label="Reason" name="reason" value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} />
+            <Field label={t('common.reason')} name="reason" value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} />
             <ErrorNote error={error} />
             <Button
               className="w-full"
               disabled={adjust.isPending || !form.productId || !form.quantity}
               onClick={() => adjust.mutate()}
             >
-              {adjust.isPending ? 'Saving...' : 'Apply adjustment'}
+              {adjust.isPending ? t('common.saving') : t('stock.apply')}
             </Button>
-            {missing ? <p className="text-center text-xs text-slate-500">{missing}</p> : null}
+            {missing ? <p className="text-center text-xs text-muted">{missing}</p> : null}
           </Card>
         </Section>
       ) : null}

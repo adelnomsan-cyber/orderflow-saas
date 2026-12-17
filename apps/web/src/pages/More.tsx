@@ -4,6 +4,7 @@ import { Card, Section } from '../components/ui';
 import { api, money } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { SalesReport } from '../lib/types';
+import { t } from '../lib/i18n';
 
 export function MorePage() {
   const { activeTenant, can, user, role } = useSession();
@@ -15,41 +16,42 @@ export function MorePage() {
   });
 
   const links = [
-    { to: '/team', label: 'Team and roles', visible: true },
-    { to: '/audit', label: 'Audit log', visible: can('audit.read') },
+    { to: '/settings', label: t('settings.open'), visible: true },
+    { to: '/team', label: t('team.title'), visible: true },
+    { to: '/audit', label: t('audit.title'), visible: can('audit.read') },
   ].filter((link) => link.visible);
 
   return (
     <div className="space-y-4">
-      <Section title="Workspace">
+      <Section title={t('more.workspace')}>
         <Card className="space-y-1">
           <p className="text-sm font-medium">{activeTenant?.name}</p>
-          <p className="text-xs text-slate-500">
-            {user?.email} · {role?.toLowerCase()} · {activeTenant?.currency}
+          <p className="text-xs text-muted">
+            {user?.email} · {role ? t(`role.${role}`) : ''} · {activeTenant?.currency}
           </p>
         </Card>
       </Section>
 
       {can('reports.financial.read') && sales.data ? (
-        <Section title="Last 30 days">
+        <Section title={t('more.last30')}>
           <Card className="space-y-1">
             <div className="flex justify-between text-sm">
-              <span>Captured</span>
+              <span>{t('dashboard.captured')}</span>
               <span>{money(sales.data.capturedMinor, activeTenant?.currency)}</span>
             </div>
             <div className="flex justify-between text-sm">
-              <span>Refunded</span>
+              <span>{t('dashboard.refunded')}</span>
               <span>-{money(sales.data.refundedMinor, activeTenant?.currency)}</span>
             </div>
-            <div className="flex justify-between border-t border-slate-100 pt-1 text-sm font-semibold">
-              <span>Net</span>
+            <div className="flex justify-between border-t border-line pt-1 text-sm font-semibold">
+              <span>{t('more.net')}</span>
               <span>{money(sales.data.netMinor, activeTenant?.currency)}</span>
             </div>
           </Card>
         </Section>
       ) : null}
 
-      <Section title="Settings">
+      <Section title={t('nav.more')}>
         <div className="space-y-2">
           {links.map((link) => (
             <Link key={link.to} to={link.to} className="block">

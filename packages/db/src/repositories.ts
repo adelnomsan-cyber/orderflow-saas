@@ -54,7 +54,7 @@ export interface UserRepository {
   findByNormalizedEmail(normalizedEmail: string): Promise<UserRecord | null>;
   update(
     id: string,
-    patch: Partial<Pick<UserRecord, 'passwordHash' | 'verifiedAt' | 'displayName' | 'status'>>,
+    patch: Partial<Pick<UserRecord, 'passwordHash' | 'verifiedAt' | 'displayName' | 'status' | 'preferences'>>,
   ): Promise<UserRecord>;
 }
 

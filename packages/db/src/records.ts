@@ -33,6 +33,7 @@ export interface UserRecord {
   normalizedEmail: string;
   passwordHash: string;
   displayName: string;
+  preferences: UserPreferences;
   status: UserStatus;
   verifiedAt: Date | null;
   createdAt: Date;
@@ -215,6 +216,13 @@ export interface PaymentRecord {
   failureCode: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** Interface preferences. Unknown keys are preserved so a newer client cannot lose them. */
+export interface UserPreferences {
+  theme?: 'light' | 'dark';
+  language?: 'en' | 'ar';
+  [key: string]: unknown;
 }
 
 export interface MfaRecord {

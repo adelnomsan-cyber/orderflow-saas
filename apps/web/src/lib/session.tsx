@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, ApiError, refreshSession, setAccessToken, setTokenListener } from './api';
+import { usePrefs } from './prefs';
 import type { Member, Role, SessionUser, Tenant } from './types';
 
 /**
@@ -44,6 +45,7 @@ const TENANT_KEY = 'orderflow.activeTenant';
 const SessionContext = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
+  const { load: loadPreferences } = usePrefs();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [activeTenantId, setActiveTenantId] = useState<string | null>(() => localStorage.getItem(TENANT_KEY));
@@ -55,6 +57,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const me = members.items.find((member) => member.userId === user?.id);
     setRole(me?.role ?? null);
   }, [user?.id]);
+
+  const adoptPreferences = useCallback(async () => {
+    // Theme and language live on the user, so a new device picks them up at sign-in.
+    await loadPreferences();
+  }, [loadPreferences]);
 
   const refreshTenants = useCallback(async () => {
     const result = await api<{ items: Tenant[] }>('/tenants');
@@ -115,8 +122,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setActiveTenantId(chosen.id);
         localStorage.setItem(TENANT_KEY, chosen.id);
       }
+      await adoptPreferences();
     },
-    [],
+    [adoptPreferences],
   );
 
   const register = useCallback(

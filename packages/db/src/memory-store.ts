@@ -164,6 +164,7 @@ function buildRepositories(get: () => MemoryState): Repositories {
         normalizedEmail: input.normalizedEmail,
         passwordHash: input.passwordHash,
         displayName: input.displayName,
+        preferences: {},
         status: 'ACTIVE',
         verifiedAt: input.verifiedAt,
         createdAt: new Date(),

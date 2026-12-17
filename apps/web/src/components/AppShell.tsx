@@ -1,12 +1,13 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useSession } from '../lib/session';
+import { t } from '../lib/i18n';
 
 const TABS = [
-  { to: '/', label: 'Home', icon: '🏠' },
-  { to: '/orders', label: 'Orders', icon: '📦' },
-  { to: '/products', label: 'Products', icon: '🏷️' },
-  { to: '/stock', label: 'Stock', icon: '📊' },
-  { to: '/more', label: 'More', icon: '☰' },
+  { to: '/', labelKey: 'nav.home', icon: '🏠' },
+  { to: '/orders', labelKey: 'nav.orders', icon: '📦' },
+  { to: '/products', labelKey: 'nav.products', icon: '🏷️' },
+  { to: '/stock', labelKey: 'nav.stock', icon: '📊' },
+  { to: '/more', labelKey: 'nav.more', icon: '☰' },
 ];
 
 /**
@@ -23,20 +24,20 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white">
+      <header className="sticky top-0 z-10 border-b border-line bg-surface">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-slate-900">{activeTenant?.name ?? 'No workspace'}</p>
-            <p className="truncate text-xs text-slate-500">
-              {user?.email} {role ? `· ${role.toLowerCase()}` : null}
+            <p className="truncate text-sm font-semibold text-ink">{activeTenant?.name ?? t('shell.noWorkspace')}</p>
+            <p className="truncate text-xs text-muted">
+              {user?.email} {role ? `· ${t(`role.${role}`)}` : null}
             </p>
           </div>
           {tenants.length > 1 ? (
             <select
-              aria-label="Switch workspace"
+              aria-label={t('shell.switchWorkspace')}
               value={activeTenant?.id ?? ''}
               onChange={(event) => void switchTenant(event.target.value)}
-              className="max-w-36 min-h-11 rounded-xl border border-slate-300 bg-white px-2 text-sm"
+              className="max-w-36 min-h-11 rounded-xl border border-line bg-surface px-2 text-sm text-ink"
             >
               {tenants.map((tenant) => (
                 <option key={tenant.id} value={tenant.id}>
@@ -51,9 +52,9 @@ export function AppShell() {
               await logout();
               navigate('/login');
             }}
-            className="min-h-11 rounded-xl px-3 text-sm text-slate-600 hover:bg-slate-100"
+            className="min-h-11 rounded-xl px-3 text-sm text-muted hover:bg-app"
           >
-            Sign out
+            {t('shell.signOut')}
           </button>
         </div>
       </header>
@@ -64,7 +65,7 @@ export function AppShell() {
 
       <nav
         data-testid="tab-bar"
-        className="sticky bottom-0 z-10 mt-auto border-t border-slate-200 bg-white"
+        className="sticky bottom-0 z-10 mt-auto border-t border-line bg-surface"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <div className="mx-auto flex max-w-3xl justify-between px-2">
@@ -75,14 +76,14 @@ export function AppShell() {
               end={tab.to === '/'}
               className={({ isActive }) =>
                 `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-xs ${
-                  isActive ? 'text-blue-600' : 'text-slate-500'
+                  isActive ? 'text-brand-strong' : 'text-muted'
                 }`
               }
             >
               <span aria-hidden className="text-lg leading-none">
                 {tab.icon}
               </span>
-              {tab.label}
+              {t(tab.labelKey)}
             </NavLink>
           ))}
         </div>

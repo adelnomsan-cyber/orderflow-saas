@@ -5,6 +5,7 @@ import {
   loginBody,
   mfaCodeBody,
   mfaVerifyLoginBody,
+  preferencesBody,
   refreshBody,
   registerBody,
   resetPasswordBody,
@@ -141,6 +142,25 @@ export function authRouter(container: Container, authLimiter: import('express').
     const body = parse(mfaCodeBody, req.body);
     await authTx((repos) => container.mfaService.disable(repos, req.actor!.userId, body.code));
     res.status(204).send();
+  });
+
+  /**
+   * Interface preferences, per user rather than per tenant, so they follow the person across
+   * workspaces and devices. Only the keys the client sends are merged.
+   */
+  router.get('/preferences', authenticate(container.tokens, store), requireAuth, async (req, res) => {
+    const user = await authTx((repos) => repos.users.findById(req.actor!.userId));
+    if (!user) {
+      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Account not found', requestId: req.requestId } });
+      return;
+    }
+    res.json({ preferences: user.preferences ?? {} });
+  });
+
+  router.patch('/preferences', authenticate(container.tokens, store), requireAuth, async (req, res) => {
+    const body = parse(preferencesBody, req.body);
+    const user = await authTx((repos) => repos.users.update(req.actor!.userId, { preferences: body }));
+    res.json({ preferences: user.preferences ?? {} });
   });
 
   router.post('/refresh', authLimiter, async (req, res) => {

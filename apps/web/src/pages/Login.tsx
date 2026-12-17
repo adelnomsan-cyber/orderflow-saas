@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Card, ErrorNote, Field } from '../components/ui';
 import { useSession } from '../lib/session';
+import { t } from '../lib/i18n';
 
 export function LoginPage() {
   const { login, register, verifyEmail, refreshTenants } = useSession();
@@ -44,12 +45,12 @@ export function LoginPage() {
     return (
       <div className="mx-auto flex min-h-full max-w-md flex-col justify-center gap-4 px-4 py-10">
         <Card className="space-y-4">
-          <h1 className="text-lg font-semibold">Verify your email</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-lg font-semibold">{t('auth.verifyEmail')}</h1>
+          <p className="text-sm text-muted">
             In this demo the verification token is returned in the response instead of being emailed. Confirm it to
             finish setting up the account.
           </p>
-          <code className="block break-all rounded-lg bg-slate-100 p-3 text-xs">{verificationToken}</code>
+          <code className="block break-all rounded-lg bg-surface-2 p-3 text-xs">{verificationToken}</code>
           <Button
             className="w-full"
             onClick={async () => {
@@ -77,26 +78,26 @@ export function LoginPage() {
   return (
     <div className="mx-auto flex min-h-full max-w-md flex-col justify-center gap-4 px-4 py-10">
       <div className="text-center">
-        <h1 className="text-2xl font-semibold tracking-tight">OrderFlow</h1>
-        <p className="mt-1 text-sm text-slate-600">Orders, stock and payments for your shop.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t('app.name')}</h1>
+        <p className="mt-1 text-sm text-muted">{t('app.tagline')}</p>
       </div>
       <Card className="space-y-4">
-        <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
+        <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface-2 p-1">
           {(['signin', 'create'] as const).map((option) => (
             <button
               key={option}
               type="button"
               onClick={() => setMode(option)}
-              className={`min-h-10 rounded-lg text-sm font-medium ${mode === option ? 'bg-white shadow-sm' : 'text-slate-600'}`}
+              className={`min-h-10 rounded-lg text-sm font-medium ${mode === option ? 'bg-surface shadow-sm' : 'text-muted'}`}
             >
-              {option === 'signin' ? 'Sign in' : 'Create account'}
+              {option === 'signin' ? t('auth.signIn') : t('auth.createAccount')}
             </button>
           ))}
         </div>
         <form className="space-y-3" onSubmit={submit}>
-          <Field label="Email" name="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
+          <Field label={t('common.email')} name="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
           <Field
-            label="Password"
+            label={t('common.password')}
             name="password"
             type="password"
             autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
@@ -107,24 +108,24 @@ export function LoginPage() {
           />
           {mode === 'create' ? (
             <>
-              <Field label="Your name" name="displayName" value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+              <Field label={t('auth.yourName')} name="displayName" value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
               <Field
-                label="Workspace name"
+                label={t('auth.workspaceName')}
                 name="organizationName"
                 value={organizationName}
                 onChange={(event) => setOrganizationName(event.target.value)}
-                hint="Optional. You can create one later."
+                hint={t('auth.workspaceHint')}
               />
             </>
           ) : null}
           <ErrorNote error={error} />
           <Button type="submit" className="w-full" disabled={busy}>
-            {busy ? 'Working...' : mode === 'signin' ? 'Sign in' : 'Create account'}
+            {busy ? t('common.working') : mode === 'signin' ? t('auth.signIn') : t('auth.createAccount')}
           </Button>
         </form>
       </Card>
-      <p className="text-center text-xs text-slate-500">
-        Demo accounts after seeding: owner@northwind.demo or owner@kite.demo, password Str0ngPassword!23
+      <p className="text-center text-xs text-muted">
+        {t('auth.demoAccounts')}
       </p>
     </div>
   );

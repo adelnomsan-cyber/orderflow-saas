@@ -43,3 +43,14 @@ export const mfaVerifyLoginBody = z.object({
   mfaToken: z.string().min(10),
   code: z.string().trim().min(6).max(64),
 });
+
+/**
+ * Interface preferences. Both keys are optional so a client can send only what changed, and
+ * unknown keys are rejected here rather than silently stored.
+ */
+export const preferencesBody = z
+  .object({
+    theme: z.enum(['light', 'dark']).optional(),
+    language: z.enum(['en', 'ar']).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, { message: 'nothing to update' });

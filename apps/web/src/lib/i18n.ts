@@ -1,0 +1,219 @@
+/**
+ * Interface language.
+ *
+ * `t()` reads the language from module state rather than a hook, so any component can call it
+ * without being rewritten: the provider sets the language and re-renders the tree, and every
+ * `t()` call in that render reads the new value. Keys are stable strings; a missing key returns
+ * the English text so a gap is visible in development instead of blanking the screen.
+ */
+export type Language = 'en' | 'ar';
+
+export const LANGUAGES: { value: Language; label: string }[] = [
+  { value: 'en', label: 'English' },
+  { value: 'ar', label: 'العربية' },
+];
+
+type Entry = { en: string; ar: string };
+
+const DICTIONARY: Record<string, Entry> = {
+  // shell
+  'app.name': { en: 'OrderFlow', ar: 'أوردر فلو' },
+  'app.tagline': { en: 'Orders, stock and payments for your shop.', ar: 'الطلبات والمخزون والمدفوعات لمتجرك.' },
+  'nav.home': { en: 'Home', ar: 'الرئيسية' },
+  'nav.orders': { en: 'Orders', ar: 'الطلبات' },
+  'nav.products': { en: 'Products', ar: 'المنتجات' },
+  'nav.stock': { en: 'Stock', ar: 'المخزون' },
+  'nav.more': { en: 'More', ar: 'المزيد' },
+  'shell.noWorkspace': { en: 'No workspace', ar: 'لا يوجد متجر' },
+  'shell.switchWorkspace': { en: 'Switch workspace', ar: 'تغيير المتجر' },
+  'shell.signOut': { en: 'Sign out', ar: 'تسجيل الخروج' },
+  'common.loading': { en: 'Loading', ar: 'جارٍ التحميل' },
+  'common.starting': { en: 'Starting OrderFlow', ar: 'جارٍ تشغيل أوردر فلو' },
+  'common.retry': { en: 'Try again', ar: 'حاول مرة أخرى' },
+  'common.somethingWrong': { en: 'Something went wrong', ar: 'حدث خطأ ما' },
+  'common.close': { en: 'Close', ar: 'إغلاق' },
+  'common.cancel': { en: 'Cancel', ar: 'إلغاء' },
+  'common.save': { en: 'Save', ar: 'حفظ' },
+  'common.saving': { en: 'Saving...', ar: 'جارٍ الحفظ...' },
+  'common.working': { en: 'Working...', ar: 'جارٍ التنفيذ...' },
+  'common.creating': { en: 'Creating...', ar: 'جارٍ الإنشاء...' },
+  'common.sending': { en: 'Sending...', ar: 'جارٍ الإرسال...' },
+  'common.refunding': { en: 'Refunding...', ar: 'جارٍ الاسترداد...' },
+  'common.search': { en: 'Search', ar: 'بحث' },
+  'common.name': { en: 'Name', ar: 'الاسم' },
+  'common.email': { en: 'Email', ar: 'البريد الإلكتروني' },
+  'common.password': { en: 'Password', ar: 'كلمة المرور' },
+  'common.quantity': { en: 'Quantity', ar: 'الكمية' },
+  'common.reason': { en: 'Reason', ar: 'السبب' },
+  'common.role': { en: 'Role', ar: 'الدور' },
+  'common.customer': { en: 'Customer', ar: 'العميل' },
+  'common.product': { en: 'Product', ar: 'المنتج' },
+  'common.warehouse': { en: 'Warehouse', ar: 'المخزن' },
+  'common.actions': { en: 'Actions', ar: 'إجراءات' },
+  'common.yes': { en: 'Yes', ar: 'نعم' },
+  'common.no': { en: 'No', ar: 'لا' },
+  // auth
+  'auth.signIn': { en: 'Sign in', ar: 'تسجيل الدخول' },
+  'auth.createAccount': { en: 'Create account', ar: 'إنشاء حساب' },
+  'auth.yourName': { en: 'Your name', ar: 'اسمك' },
+  'auth.workspaceName': { en: 'Workspace name', ar: 'اسم المتجر' },
+  'auth.workspaceHint': { en: 'Optional. You can create one later.', ar: 'اختياري. يمكنك إنشاء متجر لاحقًا.' },
+  'auth.verifyEmail': { en: 'Verify your email', ar: 'تأكيد بريدك الإلكتروني' },
+  'auth.demoAccounts': {
+    en: 'Demo accounts after seeding: owner@northwind.demo or owner@kite.demo, password Str0ngPassword!23',
+    ar: 'حسابات تجريبية بعد التهيئة: owner@northwind.demo أو owner@kite.demo، كلمة المرور Str0ngPassword!23',
+  },
+  'auth.noWorkspaceHint': { en: 'Create one from the sign-in screen.', ar: 'أنشئ متجرًا من شاشة الدخول.' },
+  // dashboard
+  'dashboard.today': { en: 'Today', ar: 'اليوم' },
+  'dashboard.orders': { en: 'Orders', ar: 'الطلبات' },
+  'dashboard.lowStock': { en: 'Low stock', ar: 'مخزون منخفض' },
+  'dashboard.money': { en: 'Money', ar: 'المبالغ' },
+  'dashboard.net30': { en: 'Net (30 days)', ar: 'الصافي (٣٠ يومًا)' },
+  'dashboard.captured': { en: 'Captured', ar: 'المحصّل' },
+  'dashboard.refunded': { en: 'Refunded', ar: 'المسترد' },
+  'dashboard.paidOrders': { en: 'paid orders', ar: 'طلبات مدفوعة' },
+  'dashboard.paidOrderOne': { en: 'paid order', ar: 'طلب مدفوع' },
+  'dashboard.byState': { en: 'Orders by state', ar: 'الطلبات حسب الحالة' },
+  'dashboard.stocked': { en: 'Everything is stocked', ar: 'كل الأصناف متوفرة' },
+  'dashboard.lowStockHint': {
+    en: 'Items at or below five available show up here.',
+    ar: 'تظهر هنا الأصناف التي بلغ المتاح منها خمسة أو أقل.',
+  },
+  'dashboard.last30': { en: 'Last 30 days', ar: 'آخر ٣٠ يومًا' },
+  'dashboard.stock': { en: 'Stock', ar: 'المخزون' },
+  'dashboard.noWorkspace': { en: 'No workspace yet', ar: 'لا يوجد متجر بعد' },
+  'dashboard.noWorkspaceHint': { en: 'Create one from the sign-in screen.', ar: 'أنشئ متجرًا من شاشة الدخول.' },
+  'dashboard.noOrders': { en: 'No orders yet.', ar: 'لا توجد طلبات بعد.' },
+  // orders
+  'orders.title': { en: 'Orders', ar: 'الطلبات' },
+  'orders.new': { en: 'New order', ar: 'طلب جديد' },
+  'orders.filter': { en: 'Filter by state', ar: 'تصفية حسب الحالة' },
+  'orders.allStates': { en: 'All states', ar: 'كل الحالات' },
+  'orders.empty': { en: 'No orders yet', ar: 'لا توجد طلبات بعد' },
+  'orders.emptyHint': { en: 'Add your first item to start taking orders.', ar: 'أضف أول صنف لتبدأ استقبال الطلبات.' },
+  'orders.item': { en: 'item', ar: 'صنف' },
+  'orders.items': { en: 'Items', ar: 'الأصناف' },
+  'orders.takePayment': { en: 'Take payment', ar: 'تحصيل الدفع' },
+  'orders.refund': { en: 'Refund', ar: 'استرداد' },
+  'orders.startProcessing': { en: 'Start processing', ar: 'بدء التجهيز' },
+  'orders.markShipped': { en: 'Mark shipped', ar: 'تحديد كمشحون' },
+  'orders.markDelivered': { en: 'Mark delivered', ar: 'تحديد كمُسلَّم' },
+  'orders.closed': { en: 'This order is closed. Nothing left to do.', ar: 'هذا الطلب مغلق. لا يوجد إجراء متبقٍ.' },
+  'orders.noPayment': { en: 'No payment attempt yet.', ar: 'لا توجد محاولة دفع بعد.' },
+  'orders.createReserve': { en: 'Create order and reserve stock', ar: 'إنشاء الطلب وحجز المخزون' },
+  'orders.chooseCustomer': { en: 'Choose a customer', ar: 'اختر عميلًا' },
+  'orders.chooseProduct': { en: 'Choose a product', ar: 'اختر منتجًا' },
+  'orders.chooseProductFirst': { en: 'Choose a product first', ar: 'اختر منتجًا أولًا' },
+  'orders.chooseWarehouseFirst': { en: 'Choose a warehouse first', ar: 'اختر مخزنًا أولًا' },
+  'orders.enterQuantity': { en: 'Enter a quantity', ar: 'أدخل الكمية' },
+  'orders.newCustomer': { en: 'New customer', ar: 'عميل جديد' },
+  'orders.attempt': { en: 'Attempt', ar: 'محاولة' },
+  'orders.number': { en: 'Order', ar: 'طلب' },
+  'orders.shippedOn': { en: 'Shipped', ar: 'شُحن في' },
+  'orders.deliveredOn': { en: 'Delivered', ar: 'سُلّم في' },
+  'orders.payments': { en: 'Payments', ar: 'المدفوعات' },
+  // products
+  'products.title': { en: 'Products', ar: 'المنتجات' },
+  'products.empty': { en: 'No products yet', ar: 'لا توجد منتجات بعد' },
+  'products.emptyHint': { en: 'Create one above; stock is reserved in the same transaction.', ar: 'أنشئ منتجًا بالأعلى؛ يُحجز المخزون في نفس العملية.' },
+  'products.search': { en: 'Name or SKU', ar: 'الاسم أو رمز الصنف' },
+  'products.sku': { en: 'SKU', ar: 'رمز الصنف' },
+  'products.price': { en: 'Price', ar: 'السعر' },
+  'products.save': { en: 'Save product', ar: 'حفظ المنتج' },
+  'products.new': { en: 'Add', ar: 'إضافة' },
+  // stock
+  'stock.title': { en: 'Stock', ar: 'المخزون' },
+  'stock.emptyHint': { en: 'Receive stock below and it shows up here.', ar: 'أضف مخزونًا بالأسفل وسيظهر هنا.' },
+  'stock.apply': { en: 'Apply adjustment', ar: 'تطبيق التسوية' },
+  'stock.receiveAdjust': { en: 'Receive or adjust', ar: 'إضافة أو تسوية' },
+  'stock.receive': { en: 'Receive stock', ar: 'إضافة مخزون' },
+  'stock.reasonHint': { en: 'Positive to receive, negative to write off.', ar: 'قيمة موجبة للإضافة وسالبة للشطب.' },
+  // team
+  'team.title': { en: 'Team and roles', ar: 'الفريق والأدوار' },
+  'team.invite': { en: 'Invite someone', ar: 'دعوة شخص' },
+  'team.members': { en: 'Members', ar: 'الأعضاء' },
+  'team.sendInvitation': { en: 'Send invitation', ar: 'إرسال الدعوة' },
+  'team.invitationSent': { en: 'Invitation sent by email.', ar: 'تم إرسال الدعوة بالبريد.' },
+  'team.inviteEmail': { en: 'Email to invite', ar: 'بريد المدعو' },
+  // audit
+  'audit.title': { en: 'Audit log', ar: 'سجل التدقيق' },
+  'audit.noAccess': { en: 'Your role cannot read the audit log.', ar: 'دورك لا يسمح بالاطلاع على سجل التدقيق.' },
+  'audit.nothing': { en: 'Nothing recorded yet', ar: 'لا يوجد شيء مسجّل بعد' },
+  // settings
+  'settings.title': { en: 'Settings', ar: 'الإعدادات' },
+  'settings.open': { en: 'Open settings', ar: 'فتح الإعدادات' },
+  'more.workspace': { en: 'Workspace', ar: 'المتجر' },
+  'more.last30': { en: 'Last 30 days', ar: 'آخر ٣٠ يومًا' },
+  'more.net': { en: 'Net', ar: 'الصافي' },
+  'settings.appearance': { en: 'Appearance', ar: 'المظهر' },
+  'settings.theme': { en: 'Theme', ar: 'السمة' },
+  'settings.themeLight': { en: 'Light', ar: 'فاتح' },
+  'settings.themeDark': { en: 'Dark', ar: 'داكن' },
+  'settings.language': { en: 'Language', ar: 'اللغة' },
+  'settings.languageHint': { en: 'Applies to the whole interface and to Arabic right-to-left layout.', ar: 'يُطبَّق على الواجهة كاملة، مع تخطيط من اليمين إلى اليسار للعربية.' },
+  'settings.saved': { en: 'Saved', ar: 'تم الحفظ' },
+  'settings.account': { en: 'Account', ar: 'الحساب' },
+  'settings.workspace': { en: 'Workspace', ar: 'المتجر' },
+  'settings.security': { en: 'Security', ar: 'الأمان' },
+  'settings.mfaOff': { en: 'Two-factor is off', ar: 'التحقق بخطوتين معطّل' },
+  'settings.mfaOn': { en: 'Two-factor is on', ar: 'التحقق بخطوتين مفعّل' },
+  'settings.mfaHint': { en: 'Manage it from the API for now; the screen lands with the next release.', ar: 'يمكن إدارته عبر الواجهة البرمجية حاليًا؛ ستصل الشاشة في الإصدار القادم.' },
+  // roles
+  'role.OWNER': { en: 'Owner', ar: 'مالك' },
+  'role.MANAGER': { en: 'Manager', ar: 'مدير' },
+  'role.STAFF': { en: 'Staff', ar: 'موظف' },
+  'role.VIEWER': { en: 'Viewer', ar: 'مشاهد' },
+  // order and payment states
+  'state.PENDING_PAYMENT': { en: 'pending payment', ar: 'بانتظار الدفع' },
+  'state.PAID': { en: 'paid', ar: 'مدفوع' },
+  'state.PROCESSING': { en: 'processing', ar: 'قيد التجهيز' },
+  'state.SHIPPED': { en: 'shipped', ar: 'مشحون' },
+  'state.DELIVERED': { en: 'delivered', ar: 'مُسلَّم' },
+  'state.CANCELLED': { en: 'cancelled', ar: 'ملغى' },
+  'state.EXPIRED': { en: 'expired', ar: 'منتهي' },
+  'state.CAPTURED': { en: 'captured', ar: 'محصّل' },
+  'state.PENDING': { en: 'pending', ar: 'معلّق' },
+  'state.FAILED': { en: 'failed', ar: 'فاشل' },
+  'state.UNKNOWN': { en: 'unknown', ar: 'غير معروف' },
+  'state.ACTIVE': { en: 'active', ar: 'نشط' },
+  'state.SUSPENDED': { en: 'suspended', ar: 'موقوف' },
+  // error codes the API returns
+  'error.INSUFFICIENT_STOCK': { en: 'Not enough stock available.', ar: 'لا يوجد مخزون كافٍ.' },
+  'error.INVALID_STATE_TRANSITION': { en: 'That step is not allowed from the current state.', ar: 'هذه الخطوة غير مسموحة من الحالة الحالية.' },
+  'error.IDEMPOTENCY_CONFLICT': { en: 'That request was already used with different data.', ar: 'تم استخدام هذا الطلب سابقًا ببيانات مختلفة.' },
+  'error.UNAUTHENTICATED': { en: 'Please sign in again.', ar: 'يرجى تسجيل الدخول مرة أخرى.' },
+  'error.FORBIDDEN': { en: 'Your role does not allow this.', ar: 'دورك لا يسمح بهذا الإجراء.' },
+  'error.NOT_FOUND': { en: 'Not found.', ar: 'غير موجود.' },
+  'error.VALIDATION_FAILED': { en: 'Please check the values you entered.', ar: 'يرجى مراجعة القيم المدخلة.' },
+  'error.MFA_REQUIRED': { en: 'Enter your two-factor code.', ar: 'أدخل رمز التحقق بخطوتين.' },
+  'error.RATE_LIMITED': { en: 'Too many attempts. Wait a moment.', ar: 'محاولات كثيرة. انتظر قليلًا.' },
+  'error.REFUND_EXCEEDS_CAPTURED': { en: 'That is more than what was captured.', ar: 'المبلغ أكبر من المحصّل.' },
+};
+
+let current: Language = 'en';
+
+export function setLanguage(language: Language): void {
+  current = language;
+}
+
+export function getLanguage(): Language {
+  return current;
+}
+
+export function isRtl(language: Language = current): boolean {
+  return language === 'ar';
+}
+
+/** The text for a key. A missing key returns its own name so a gap is obvious, never blank. */
+export function t(key: string, params?: Record<string, string | number>): string {
+  const entry = DICTIONARY[key];
+  const text = entry ? entry[current] : key;
+  if (!params) return text;
+  return Object.entries(params).reduce((acc, [name, value]) => acc.replaceAll(`{${name}}`, String(value)), text);
+}
+
+/** For tests and for a quick completeness check: keys that exist at all. */
+export function translationKeys(): string[] {
+  return Object.keys(DICTIONARY);
+}

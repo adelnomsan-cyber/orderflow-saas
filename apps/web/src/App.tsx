@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { Loading } from './components/ui';
 import { useSession } from './lib/session';
+import { t } from './lib/i18n';
 import { AuditPage } from './pages/Audit';
 import { DashboardPage } from './pages/Dashboard';
 import { InventoryPage } from './pages/Inventory';
@@ -10,6 +11,7 @@ import { MorePage } from './pages/More';
 import { OrderDetailPage } from './pages/OrderDetail';
 import { OrdersPage } from './pages/Orders';
 import { ProductsPage } from './pages/Products';
+import { SettingsPage } from './pages/Settings';
 import { TeamPage } from './pages/Team';
 
 export function App() {
@@ -18,7 +20,7 @@ export function App() {
   if (!ready) {
     return (
       <div className="flex min-h-full items-center justify-center">
-        <Loading label="Starting OrderFlow" />
+        <Loading label={t('common.starting')} />
       </div>
     );
   }
@@ -41,6 +43,7 @@ export function App() {
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/stock" element={<InventoryPage />} />
         <Route path="/more" element={<MorePage />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="/team" element={<TeamPage />} />
         <Route path="/audit" element={<AuditPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
