@@ -34,7 +34,7 @@ import type {
   WarehouseRecord,
   WebhookEventRecord,
 } from './records';
-import type { Page, Repositories, Store } from './repositories';
+import type { Page, Repositories, Store, TransactionOptions } from './repositories';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -55,8 +55,12 @@ export class PrismaStore implements Store {
   readonly repos: Repositories;
   private readonly client: PrismaClient;
 
-  constructor(databaseUrl: string) {
-    this.client = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
+  constructor(databaseUrl: string, options: { poolMax?: number } = {}) {
+    // node-postgres defaults to 10 connections. That default is the ceiling the load baseline
+    // runs into on a small host, so it is configurable (DATABASE_POOL_MAX).
+    this.client = new PrismaClient({
+      adapter: new PrismaPg({ connectionString: databaseUrl, ...(options.poolMax ? { max: options.poolMax } : {}) }),
+    });
     this.repos = buildRepositories(this.client);
   }
 
@@ -65,12 +69,21 @@ export class PrismaStore implements Store {
    * findRows, in the deterministic (warehouse, product) order the domain produces, which is
    * what makes the last-unit race resolve to one winner.
    */
-  async transaction<T>(fn: (repos: Repositories) => Promise<T>): Promise<T> {
-    return this.client.$transaction((tx) => fn(buildRepositories(tx)), {
-      isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-      timeout: 15_000,
-      maxWait: 5_000,
-    });
+  async transaction<T>(fn: (repos: Repositories) => Promise<T>, options: TransactionOptions = {}): Promise<T> {
+    return this.client.$transaction(
+      async (tx) => {
+        // Transaction-local settings: a pooled connection cannot carry one tenant's context
+        // into the next request. Default deny - no setting means no rows.
+        await tx.$executeRaw(Prisma.sql`SELECT set_config('app.tenant_id', ${options.tenantId ?? ''}, true)::text`);
+        await tx.$executeRaw(Prisma.sql`SELECT set_config('app.system', ${options.system ? 'on' : ''}, true)::text`);
+        return fn(buildRepositories(tx));
+      },
+      {
+        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+        timeout: 15_000,
+        maxWait: 5_000,
+      },
+    );
   }
 
   async close(): Promise<void> {
@@ -78,7 +91,8 @@ export class PrismaStore implements Store {
   }
 }
 
-export const createPrismaStore = (databaseUrl: string): PrismaStore => new PrismaStore(databaseUrl);
+export const createPrismaStore = (databaseUrl: string, options: { poolMax?: number } = {}): PrismaStore =>
+  new PrismaStore(databaseUrl, options);
 
 function buildRepositories(db: Db): Repositories {
   const users: Repositories['users'] = {

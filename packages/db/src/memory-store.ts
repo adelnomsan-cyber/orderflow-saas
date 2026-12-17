@@ -35,7 +35,7 @@ import type {
   WarehouseRecord,
   WebhookEventRecord,
 } from './records';
-import type { Page, Repositories, Store } from './repositories';
+import type { Page, Repositories, Store, TransactionOptions } from './repositories';
 
 export interface MemoryState {
   users: Map<string, UserRecord>;
@@ -119,7 +119,7 @@ export class MemoryStore implements Store {
     this.repos = buildRepositories(get);
   }
 
-  async transaction<T>(fn: (repos: Repositories) => Promise<T>): Promise<T> {
+  async transaction<T>(fn: (repos: Repositories) => Promise<T>, _options?: TransactionOptions): Promise<T> {
     const run = async (): Promise<T> => {
       const snapshot = structuredClone(this.state);
       try {

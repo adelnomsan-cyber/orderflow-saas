@@ -32,7 +32,7 @@ export async function expireDueReservations(
   options: { limit: number; now?: () => Date },
 ): Promise<ExpiryResult> {
   const now = options.now?.() ?? new Date();
-  const due = await store.repos.reservations.listDue(now, options.limit);
+  const due = await store.transaction((repos) => repos.reservations.listDue(now, options.limit), { system: true });
   let released = 0;
   let held = 0;
   let exceptions = 0;
@@ -93,7 +93,7 @@ export async function expireDueReservations(
         payload: { orderId: order.id },
       });
       return 'RELEASE' as const;
-    });
+    }, { tenantId: reservation.tenantId });
 
     if (outcome === 'RELEASE') released += 1;
     else if (outcome === 'EXCEPTION') exceptions += 1;

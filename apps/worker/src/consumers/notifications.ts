@@ -43,7 +43,7 @@ export class NotificationConsumer {
         created += 1;
       }
       return created;
-    });
+    }, { tenantId: message.tenantId });
     if (result === 0) {
       this.logger.debug({ eventId: message.eventId }, 'no notification needed');
       return 'skipped';

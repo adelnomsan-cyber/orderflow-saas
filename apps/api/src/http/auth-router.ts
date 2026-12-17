@@ -27,9 +27,18 @@ export function authRouter(container: Container, authLimiter: import('express').
   const router = Router();
   const { store, config } = container;
 
+  /**
+   * Identity flows run with the system RLS context: a person may belong to several workspaces,
+   * and registration, login, refresh and password reset happen before any tenant is chosen.
+   * The audit rows they write still carry the resolved tenant id, and nothing here reads or
+   * writes another module's business data.
+   */
+  const authTx = <T,>(fn: (repos: import('@orderflow/db').Repositories) => Promise<T>) =>
+    store.transaction(fn, { system: true });
+
   router.post('/register', authLimiter, async (req, res) => {
     const body = parse(registerBody, req.body);
-    const result = await store.transaction((repos) =>
+    const result = await authTx((repos) =>
       container.authService.register(
         repos,
         {
@@ -58,13 +67,13 @@ export function authRouter(container: Container, authLimiter: import('express').
 
   router.post('/verify-email', authLimiter, async (req, res) => {
     const body = parse(verifyEmailBody, req.body);
-    await store.transaction((repos) => container.authService.verifyEmail(repos, body.token, requestMeta(req)));
+    await authTx((repos) => container.authService.verifyEmail(repos, body.token, requestMeta(req)));
     res.status(204).send();
   });
 
   router.post('/login', authLimiter, async (req, res) => {
     const body = parse(loginBody, req.body);
-    const result = await store.transaction((repos) =>
+    const result = await authTx((repos) =>
       container.authService.login(repos, { email: body.email, password: body.password }, requestMeta(req)),
     );
     res.cookie(REFRESH_COOKIE, result.refreshToken, cookieOptions(container));
@@ -85,13 +94,13 @@ export function authRouter(container: Container, authLimiter: import('express').
     }
     let result;
     try {
-      result = await store.transaction((repos) => container.authService.refresh(repos, token, requestMeta(req)));
+      result = await authTx((repos) => container.authService.refresh(repos, token, requestMeta(req)));
     } catch (error) {
       const details = DomainError.isDomainError(error) ? error.details : undefined;
       const familyId = typeof details?.revokeFamilyId === 'string' ? details.revokeFamilyId : null;
       const userId = typeof details?.userId === 'string' ? details.userId : null;
       if (familyId && userId) {
-        await store.transaction((repos) =>
+        await authTx((repos) =>
           container.authService.revokeCompromisedFamily(repos, familyId, userId, requestMeta(req)),
         );
       }
@@ -103,14 +112,14 @@ export function authRouter(container: Container, authLimiter: import('express').
 
   router.post('/logout', async (req, res) => {
     const token = (req.cookies?.[REFRESH_COOKIE] as string | undefined) ?? (req.body?.refreshToken as string | undefined);
-    await store.transaction((repos) => container.authService.logout(repos, token, requestMeta(req)));
+    await authTx((repos) => container.authService.logout(repos, token, requestMeta(req)));
     res.clearCookie(REFRESH_COOKIE, { ...cookieOptions(container), maxAge: undefined });
     res.status(204).send();
   });
 
   router.post('/forgot-password', authLimiter, async (req, res) => {
     const body = parse(forgotPasswordBody, req.body);
-    const result = await store.transaction((repos) =>
+    const result = await authTx((repos) =>
       container.authService.requestPasswordReset(repos, body.email, requestMeta(req)),
     );
     // Always 202: the response never reveals whether the address exists.
@@ -122,7 +131,7 @@ export function authRouter(container: Container, authLimiter: import('express').
 
   router.post('/reset-password', authLimiter, async (req, res) => {
     const body = parse(resetPasswordBody, req.body);
-    await store.transaction((repos) =>
+    await authTx((repos) =>
       container.authService.resetPassword(repos, body.token, body.password, requestMeta(req)),
     );
     res.status(204).send();

@@ -31,7 +31,11 @@ export class OutboxRelay {
 
   async drainOnce(): Promise<RelayResult> {
     const now = this.options.now?.() ?? new Date();
-    const claimed = await this.store.transaction((repos) => repos.outbox.claimDue(now, this.options.batchSize));
+    // The relay drains every tenant's events, so it runs with the system RLS context.
+    const claimed = await this.store.transaction(
+      (repos) => repos.outbox.claimDue(now, this.options.batchSize),
+      { system: true },
+    );
     let dispatched = 0;
     let failed = 0;
     for (const event of claimed) {
@@ -42,14 +46,15 @@ export class OutboxRelay {
           type: event.eventType,
           payload: event.payload,
         });
-        await this.store.transaction((repos) => repos.outbox.markDispatched(event.id));
+        await this.store.transaction((repos) => repos.outbox.markDispatched(event.id), { system: true });
         dispatched += 1;
       } catch (error) {
         failed += 1;
         const message = error instanceof Error ? error.message : 'publish failed';
         const backoffMs = Math.min(60_000, 1_000 * 2 ** Math.min(event.attempts, 6));
-        await this.store.transaction((repos) =>
-          repos.outbox.markFailed(event.id, message, new Date(now.getTime() + backoffMs)),
+        await this.store.transaction(
+          (repos) => repos.outbox.markFailed(event.id, message, new Date(now.getTime() + backoffMs)),
+          { system: true },
         );
         this.logger.warn({ err: error, eventId: event.id, attempts: event.attempts }, 'outbox publish failed');
       }
@@ -58,7 +63,7 @@ export class OutboxRelay {
   }
 
   async requireEvent(id: string) {
-    const event = await this.store.repos.outbox.findById(id);
+    const event = await this.store.transaction((repos) => repos.outbox.findById(id), { system: true });
     if (!event) throw notFound('Outbox event not found');
     return event;
   }

@@ -70,10 +70,22 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
   const router = Router();
   const { store } = container;
 
+  /**
+   * Tenant-scoped transaction: the row level security context is set to this tenant, so even a
+   * query that forgets a tenant filter cannot read another organization's rows.
+   */
+  const tx = <T,>(req: import('express').Request, fn: (repos: import('@orderflow/db').Repositories) => Promise<T>) =>
+    store.transaction(fn, { tenantId: req.tenant!.id });
+
   router.use(generalLimiter, authenticate(container.tokens, store), requireAuth);
 
   router.get('/', async (req, res) => {
-    const tenants = await container.tenantService.listForUser(store.repos, req.actor!.userId);
+    // Listing the caller's own organizations crosses tenants by nature: the membership rows are
+    // read with the system flag and the user id is the filter.
+    const tenants = await store.transaction(
+      (repos) => container.tenantService.listForUser(repos, req.actor!.userId),
+      { system: true },
+    );
     res.json({
       items: tenants.map((tenant) => ({
         id: tenant.id,
@@ -87,22 +99,34 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
 
   router.post('/', async (req, res) => {
     const body = parse(createTenantBody, req.body);
-    const tenant = await store.transaction((repos) =>
-      container.tenantService.create(repos, req.actor!.userId, requestIdOf(req), body),
+    // Creating a workspace is the bootstrap case: the tenant does not exist yet, so there is no
+    // tenant context to set. The service only writes the new tenant, its owner membership, its
+    // default warehouse and the audit row that points at the new tenant.
+    const tenant = await store.transaction(
+      (repos) => container.tenantService.create(repos, req.actor!.userId, requestIdOf(req), body),
+      { system: true },
     );
     res.status(201).json({ id: tenant.id, name: tenant.name, slug: tenant.slug, currency: tenant.currency });
   });
 
-  router.post('/invitations/accept', async (req, res) => {
+  /**
+   * Invitation acceptance is the one tenant route a non-member may call, so the tenant travels in
+   * the path and supplies the RLS context; the single-use token is the credential.
+   */
+  router.post('/:tenantId/invitations/accept', async (req, res) => {
     const body = parse(acceptInvitationBody, req.body);
-    const membership = await store.transaction((repos) =>
-      container.tenantService.acceptInvitation(
-        repos,
-        req.actor!.userId,
-        req.actor!.email,
-        body.token,
-        requestIdOf(req),
-      ),
+    const rawTenantId = req.params.tenantId;
+    const tenantId = Array.isArray(rawTenantId) ? rawTenantId[0] : rawTenantId;
+    const membership = await store.transaction(
+      (repos) =>
+        container.tenantService.acceptInvitation(
+          repos,
+          req.actor!.userId,
+          req.actor!.email,
+          body.token,
+          requestIdOf(req),
+        ),
+      { tenantId },
     );
     res.status(201).json({ tenantId: membership.tenantId, role: membership.role });
   });
@@ -118,7 +142,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
 
   scoped.post('/invitations', requireCapability('members.write'), async (req, res) => {
     const body = parse(inviteMemberBody, req.body);
-    const result = await store.transaction((repos) =>
+    const result = await tx(req, (repos) =>
       container.tenantService.invite(repos, tenantContext(req), body),
     );
     res.status(201).json({
@@ -142,7 +166,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
 
   scoped.patch('/members/:id', requireCapability('members.write'), async (req, res) => {
     const body = parse(updateMemberBody, req.body);
-    const membership = await store.transaction((repos) =>
+    const membership = await tx(req, (repos) =>
       container.tenantService.updateMember(repos, tenantContext(req), req.params.id as string, body),
     );
     res.json({ id: membership.id, role: membership.role, status: membership.status });
@@ -156,7 +180,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
 
   scoped.post('/categories', requireCapability('products.write'), async (req, res) => {
     const body = parse(createCategoryBody, req.body);
-    const category = await store.transaction((repos) =>
+    const category = await tx(req, (repos) =>
       container.catalogService.createCategory(repos, tenantContext(req), body.name),
     );
     res.status(201).json({ id: category.id, name: category.name });
@@ -176,7 +200,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
 
   scoped.post('/products', requireCapability('products.write'), async (req, res) => {
     const body = parse(createProductBody, req.body);
-    const product = await store.transaction((repos) =>
+    const product = await tx(req, (repos) =>
       container.catalogService.createProduct(repos, tenantContext(req), body),
     );
     res.status(201).json(serializeProduct(product));
@@ -189,14 +213,14 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
 
   scoped.patch('/products/:id', requireCapability('products.write'), async (req, res) => {
     const body = parse(updateProductBody, req.body);
-    const product = await store.transaction((repos) =>
+    const product = await tx(req, (repos) =>
       container.catalogService.updateProduct(repos, tenantContext(req), req.params.id as string, body),
     );
     res.json(serializeProduct(product));
   });
 
   scoped.delete('/products/:id', requireCapability('products.write'), async (req, res) => {
-    const product = await store.transaction((repos) =>
+    const product = await tx(req, (repos) =>
       container.catalogService.archiveProduct(repos, tenantContext(req), req.params.id as string),
     );
     res.json(serializeProduct(product));
@@ -215,7 +239,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
 
   scoped.post('/customers', requireCapability('customers.write'), async (req, res) => {
     const body = parse(createCustomerBody, req.body);
-    const customer = await store.transaction((repos) =>
+    const customer = await tx(req, (repos) =>
       container.customerService.create(repos, tenantContext(req), body),
     );
     res.status(201).json(serializeCustomer(customer));
@@ -228,7 +252,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
 
   scoped.patch('/customers/:id', requireCapability('customers.write'), async (req, res) => {
     const body = parse(updateCustomerBody, req.body);
-    const customer = await store.transaction((repos) =>
+    const customer = await tx(req, (repos) =>
       container.customerService.update(repos, tenantContext(req), req.params.id as string, body),
     );
     res.json(serializeCustomer(customer));
@@ -248,7 +272,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
 
   scoped.post('/inventory/adjustments', requireCapability('inventory.write'), async (req, res) => {
     const body = parse(adjustStockBody, req.body);
-    const row = await store.transaction((repos) =>
+    const row = await tx(req, (repos) =>
       container.inventoryService.adjust(repos, tenantContext(req), body),
     );
     res.status(201).json(
@@ -274,7 +298,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
 
   scoped.post('/warehouses', requireCapability('settings.write'), async (req, res) => {
     const body = parse(createWarehouseBody, req.body);
-    const warehouse = await store.transaction((repos) =>
+    const warehouse = await tx(req, (repos) =>
       container.inventoryService.createWarehouse(repos, tenantContext(req), body),
     );
     res.status(201).json(serializeWarehouse(warehouse));
@@ -298,7 +322,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
   scoped.post('/orders', requireCapability('orders.write'), async (req, res) => {
     const body = parse(createOrderBody, req.body);
     const ctx = tenantContext(req);
-    const order = await store.transaction((repos) => container.orderService.create(repos, ctx, body));
+    const order = await tx(req, (repos) => container.orderService.create(repos, ctx, body));
     res.status(201).json(serializeOrder(order, ctx.role));
   });
 
@@ -311,7 +335,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
   const transition = (target: OrderState): RequestHandler => async (req, res) => {
     const body = parse(transitionBody, req.body ?? {});
     const ctx = tenantContext(req);
-    const order = await store.transaction((repos) =>
+    const order = await tx(req, (repos) =>
       container.orderService.transition(repos, ctx, req.params.id as string, target, {
         ...(body.expectedVersion !== undefined ? { expectedVersion: body.expectedVersion } : {}),
       }),
@@ -329,7 +353,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
     const body = parse(createPaymentBody, req.body ?? {});
     const idempotencyKey = req.header('idempotency-key') ?? undefined;
     const ctx = tenantContext(req);
-    const result = await store.transaction((repos) =>
+    const result = await tx(req, (repos) =>
       container.paymentService.createAttempt(repos, ctx, req.params.id as string, {
         ...(body.outcome ? { outcome: body.outcome } : {}),
         ...(idempotencyKey ? { idempotencyKey } : {}),
@@ -350,7 +374,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
   scoped.post('/payments/:id/refunds', requireCapability('refunds.write'), async (req, res) => {
     const body = parse(createRefundBody, req.body);
     const idempotencyKey = req.header('idempotency-key') ?? undefined;
-    const refund = await store.transaction((repos) =>
+    const refund = await tx(req, (repos) =>
       container.paymentService.refund(repos, tenantContext(req), req.params.id as string, body.amountMinor, {
         ...(body.reason ? { reason: body.reason } : {}),
         ...(idempotencyKey ? { idempotencyKey } : {}),

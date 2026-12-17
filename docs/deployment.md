@@ -49,7 +49,8 @@ value is missing or still a development default.
 | Variable | Production value | Why |
 | --- | --- | --- |
 | `NODE_ENV` | `production` | Turns on the startup checks and the Secure cookie |
-| `DATABASE_URL` | your Postgres URL | Source of truth |
+| `DATABASE_URL` | your Postgres URL, as `orderflow_app` so row level security applies | Source of truth |
+| `DATABASE_POOL_MAX` | `10` | Connection pool ceiling; keep it near 2-3x the database's cores (see `docs/benchmarks/README.md`) |
 | `JWT_SECRET` | 32+ random characters | Startup refuses the development default |
 | `APP_ORIGIN` | the public URL of the web container | The only origin allowed by CORS |
 | `PAYMENT_WEBHOOK_SECRET` | a random string | Signs the mock provider's webhooks |

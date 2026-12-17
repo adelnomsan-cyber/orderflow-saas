@@ -375,12 +375,22 @@ export interface Repositories {
   notifications: NotificationRepository;
 }
 
+export interface TransactionOptions {
+  /** Tenant whose rows this transaction may touch. Sets the row level security context. */
+  readonly tenantId?: string;
+  /**
+   * Cross-tenant work (the outbox relay, the payment webhook) that legitimately spans tenants.
+   * Explicit and auditable rather than implied by running as the owner role.
+   */
+  readonly system?: boolean;
+}
+
 export interface Store {
   readonly repos: Repositories;
   /**
-   * Run fn inside one transaction: every write is all-or-nothing. The PostgreSQL store
-   * maps this to an interactive transaction with SELECT ... FOR UPDATE on the rows it
-   * touches; the in-memory store snapshots and restores.
+   * Run fn inside one transaction: every write is all-or-nothing. The PostgreSQL store maps
+   * this to an interactive transaction, sets the RLS context from the options, and takes
+   * SELECT ... FOR UPDATE on the rows it touches; the in-memory store snapshots and restores.
    */
-  transaction<T>(fn: (repos: Repositories) => Promise<T>): Promise<T>;
+  transaction<T>(fn: (repos: Repositories) => Promise<T>, options?: TransactionOptions): Promise<T>;
 }

@@ -78,7 +78,7 @@ export function createContainer(overrides: ContainerOverrides = {}): Container {
   const store =
     overrides.store ??
     (config.STORE === 'postgres'
-      ? createPrismaStore(requireDatabaseUrl(config.DATABASE_URL))
+      ? createPrismaStore(requireDatabaseUrl(config.DATABASE_URL), { poolMax: config.DATABASE_POOL_MAX })
       : createMemoryStore());
   const password = overrides.password ?? new Argon2PasswordHasher();
   const mailer =

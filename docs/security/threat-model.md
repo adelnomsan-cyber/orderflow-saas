@@ -13,11 +13,11 @@ test suite exercises, except where marked P1.
 | Resource abuse | 100 kb body limit, bounded pagination (max 100), per-IP limits, request timeouts at the proxy, bounded worker batches | `app.ts`, `core/pagination` in domain |
 | Secrets and supply chain | No secrets in the repository, `.env.example` only, lockfile committed, dependency audit and secret scan in CI, non-root container | `.github/workflows/ci.yml`, `infra/docker` |
 | Payment forgery and replay | Raw-body signature verification with timestamp tolerance, durable dedupe, server-computed totals, idempotency keys, verified capture before fulfillment | `modules/payments` |
+| Cross-tenant read or write that slips past the service layer | RLS on 18 tenant tables, default deny with no context, transaction-local `set_config`, non-owner application role with no BYPASSRLS, worker and webhook paths opt in with `app.system` | `0003_row_level_security`, `scripts/setup-app-role.sql`, `tests/integration/rls.test.ts` |
 | Insider or buggy write paths | Append-only audit table enforced by a database trigger, redacted metadata, audit written in the same transaction as the change | `0002_integrity_checks`, `modules/audit` |
 
 ## Not in P0
 
-- Row level security: policies are written in `docs/security/rls.sql` and are not applied.
 - MFA, per-tenant quotas, WAF, and a hosted demo with TLS termination.
 - Stripe sandbox: the adapter interface exists; the implementation is P1.
 

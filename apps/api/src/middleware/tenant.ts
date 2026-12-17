@@ -16,10 +16,18 @@ export function resolveTenant(store: Store): RequestHandler {
       const rawTenantId = req.params.tenantId;
       const tenantId = Array.isArray(rawTenantId) ? rawTenantId[0] : rawTenantId;
       if (!tenantId) throw notFound('Tenant not found');
-      const membership = await store.repos.memberships.find(tenantId, actor.userId);
+      // The tenant in the path is the row level security context for this lookup: a membership
+      // row belongs to a tenant, so with the application role the query must name it. Without a
+      // context the policy denies everything and every tenant route would answer 404.
+      const { membership, tenant } = await store.transaction(
+        async (repos) => ({
+          membership: await repos.memberships.find(tenantId, actor.userId),
+          tenant: await repos.tenants.findById(tenantId),
+        }),
+        { tenantId },
+      );
       if (!membership) throw notFound('Tenant not found');
       if (membership.status !== 'ACTIVE') throw forbidden('Your membership in this organization is suspended');
-      const tenant = await store.repos.tenants.findById(tenantId);
       if (!tenant) throw notFound('Tenant not found');
       req.tenant = tenant;
       req.membership = membership;

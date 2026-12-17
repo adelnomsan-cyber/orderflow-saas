@@ -128,7 +128,7 @@ export async function addMember(
   const login = await request(harness.app).post('/api/v1/auth/login').send({ email, password }).expect(200);
   const accessToken = login.body.accessToken as string;
   await request(harness.app)
-    .post('/api/v1/tenants/invitations/accept')
+    .post(`/api/v1/tenants/${owner.tenantId}/invitations/accept`)
     .set('authorization', `Bearer ${accessToken}`)
     .send({ token })
     .expect(201);

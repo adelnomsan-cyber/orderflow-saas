@@ -169,21 +169,26 @@ The domain package is above 95%.
 
 Stated plainly, because a portfolio project should not overclaim:
 
-- **The PostgreSQL adapter is verified but not load-tested.** `packages/db/src/prisma-store.ts`
-  runs the migrations, the seed and the whole journey against a real PostgreSQL server through
-  `npx tsx scripts/verify-postgres.ts` (which starts an embedded PostgreSQL, so it needs no
-  service). That script is the proof: last-unit race resolved by row locks, capture, shipment,
-  refund ceiling, report, audit and tenant isolation. What it does not cover is concurrency at
-  scale; there is no k6 run yet.
 - **The integration suite still runs against the in-memory store.** Same services, different
-  adapter. Running the suite against PostgreSQL is the next test-harness task.
-- **No web client yet.** The API and worker are done; `apps/web` (React + Vite + TanStack
-  Query) is the next milestone. There is no dashboard UI to screenshot today.
-- **Benchmarks are not measured.** `tests/load/order-flow.js` and the targets in
-  `docs/benchmarks/README.md` are the plan; no k6 run has been recorded on this machine.
-- **RLS is not applied.** `docs/security/rls.sql` holds the P1 policies; P0 enforces tenancy in
-  the service layer plus composite foreign keys.
-- **Mock payment provider only.** Stripe test mode is P1.
+  adapter. Two suites do hit a real PostgreSQL: `npx tsx scripts/verify-postgres.ts` walks the
+  whole order journey against one (last-unit race resolved by row locks, capture, shipment,
+  refund ceiling, report, audit, tenant isolation) and `tests/integration/rls.test.ts` proves
+  row level security as a non-owner role.
+- **The load baseline is measured on one small machine, not a benchmark host.** Real numbers,
+  with the environment and the limits of the measurement, are in `docs/benchmarks/README.md`.
+  Headline: 81 req/s, 0 errors, all invariants held at 50 concurrent users on 1 vCPU shared with
+  PostgreSQL, and the spec's p95 targets were missed there while they are met at 5 users.
+- **No k6 run.** k6 is not installed in the build environment, so the numbers come from
+  `scripts/bench-load.ts`, which drives the same requests; `tests/load/order-flow.js` is the k6
+  script with the same thresholds for a host that has k6.
+- **RLS only bites when the app connects as the non-owner role.** Migration
+  `0003_row_level_security` enables the policies and `scripts/setup-app-role.sql` creates the
+  `orderflow_app` role; a deployment that keeps connecting as the owner bypasses them. The
+  application still enforces tenancy in the service layer as well. Details:
+  `docs/security/rls.md`.
+- **Stripe is test mode only.** The adapter sits behind the existing `PaymentProvider`
+  interface, the webhook verifies a real signed test event, and no live key exists anywhere in
+  this tree.
 - Redis is optional in the current wiring: without `REDIS_QUEUE_URL` the worker uses an
   in-process queue.
 - One high-severity advisory (a ReDoS in `effect`) reaches this tree only through the Prisma

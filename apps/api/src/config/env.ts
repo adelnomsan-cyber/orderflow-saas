@@ -12,6 +12,9 @@ const schema = z
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     STORE: z.enum(['memory', 'postgres']).default('memory'),
     DATABASE_URL: z.string().min(1).optional(),
+    // Connection pool ceiling for the application role. Rule of thumb: at most 2-3x the cores
+    // PostgreSQL has, because a bigger pool only moves the queue from the app to the database.
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
     REDIS_QUEUE_URL: z.string().min(1).optional(),
     REDIS_CACHE_URL: z.string().min(1).optional(),
     JWT_SECRET: z.string().min(32).default(DEV_JWT_SECRET),

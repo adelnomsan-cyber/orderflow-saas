@@ -57,8 +57,11 @@ export function createApp(container: Container): Express {
         return;
       }
       const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body ?? {}));
-      const result = await store.transaction((repos) =>
-        container.paymentService.handleWebhook(repos, raw, req.headers, req.requestId ?? 'unknown'),
+      // A webhook arrives with no session and no tenant: it is resolved from the provider
+      // reference inside the transaction, so this one path runs with the system RLS context.
+      const result = await store.transaction(
+        (repos) => container.paymentService.handleWebhook(repos, raw, req.headers, req.requestId ?? 'unknown'),
+        { system: true },
       );
       res.status(200).json({ received: true, duplicate: result.duplicate });
     },
