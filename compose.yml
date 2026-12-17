@@ -55,6 +55,15 @@ services:
     ports: ['3000:3000']
     restart: unless-stopped
 
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.web
+    depends_on:
+      api: { condition: service_started }
+    ports: ['8080:80']
+    restart: unless-stopped
+
   worker:
     build:
       context: .

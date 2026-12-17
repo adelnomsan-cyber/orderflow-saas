@@ -48,7 +48,9 @@ npm run db:migrate        # prisma migrate deploy
 npm run db:seed           # two demo tenants with products, stock and orders
 ```
 
-Mail catcher UI: http://localhost:1080. API health: `/health/live`, `/health/ready`.
+Open http://localhost:8080 for the app (Nginx serves the built client and proxies `/api` to
+the API container, so the browser only ever talks to one origin). Mail catcher UI:
+http://localhost:1080. API health: `/health/live`, `/health/ready`.
 
 Seeded demo accounts (password `Str0ngPassword!23`): `owner@northwind.demo` (Northwind Supply,
 USD) and `owner@kite.demo` (Kite Hardware, EUR).
@@ -63,6 +65,27 @@ Starts an embedded PostgreSQL, applies both migrations, runs the seed, then driv
 through registration, the last-unit race, payment, shipment, delivery, a refund, the reports,
 the audit trail and a cross-tenant read. It prints one line per check and exits non-zero on the
 first failure.
+
+## Deploying it somewhere free
+
+The stack is three containers plus two managed services, and every knob is an environment
+variable, so the same images run anywhere that can host containers:
+
+| Piece | What it needs | Free-tier shape |
+| --- | --- | --- |
+| `web` | any container host | a small always-on container or static host serving `apps/web/dist` |
+| `api` | Node 22, 512 MB is enough for the demo | one small container, `STORE=postgres`, `EXPOSE_DEV_TOKENS=false` |
+| `worker` | same image family as the API | one small container, or scale to zero for a demo |
+| PostgreSQL | a managed instance with backups | the smallest managed Postgres |
+| Redis | optional for the demo | omit it: the worker falls back to an in-process queue |
+
+Set at minimum `DATABASE_URL`, `JWT_SECRET` (32+ random characters), `APP_ORIGIN` (the public
+URL of the web container), `PAYMENT_WEBHOOK_SECRET`, and `NODE_ENV=production`; the API
+refuses to start in production with the development JWT secret or with `EXPOSE_DEV_TOKENS` on.
+Run `npx prisma migrate deploy` once and `npm run db:seed` for the demo tenants.
+
+Nothing here has been deployed yet, and no hosting account exists. The first deploy is a
+separate, deliberate step.
 
 ## Architecture
 
