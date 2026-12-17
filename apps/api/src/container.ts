@@ -1,5 +1,5 @@
 import type { Store } from '@orderflow/db';
-import { createMemoryStore } from '@orderflow/db';
+import { createMemoryStore, createPrismaStore } from '@orderflow/db';
 import type { AppConfig } from './config/env';
 import { loadConfig } from './config/env';
 import { createLogger, type Logger } from './core/logger';
@@ -47,6 +47,11 @@ export interface ContainerOverrides {
   readonly shipping?: ShippingProvider;
 }
 
+const requireDatabaseUrl = (url: string | undefined): string => {
+  if (!url) throw new Error('STORE=postgres requires DATABASE_URL');
+  return url;
+};
+
 /**
  * Composition root (spec 03: "inject dependencies at composition root"). Nothing below this
  * file constructs a provider or a store; tests override exactly the pieces they need.
@@ -54,7 +59,11 @@ export interface ContainerOverrides {
 export function createContainer(overrides: ContainerOverrides = {}): Container {
   const config = overrides.config ?? loadConfig();
   const logger = overrides.logger ?? createLogger(config.LOG_LEVEL);
-  const store = overrides.store ?? createMemoryStore();
+  const store =
+    overrides.store ??
+    (config.STORE === 'postgres'
+      ? createPrismaStore(requireDatabaseUrl(config.DATABASE_URL))
+      : createMemoryStore());
   const password = overrides.password ?? new Argon2PasswordHasher();
   const mailer =
     overrides.mailer ??

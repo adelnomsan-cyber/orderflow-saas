@@ -110,9 +110,12 @@ The domain package is above 95%.
 
 Stated plainly, because a portfolio project should not overclaim:
 
-- **The PostgreSQL adapter is not built yet.** The schema, both migrations and the repository
-  interfaces exist; the runtime store is the in-memory one. The P0 demo therefore does not
-  persist across restarts. `STORE=postgres` is the next milestone.
+- **The PostgreSQL adapter is written but has never been executed.** `packages/db/src/prisma-store.ts`
+  implements the same repository interfaces against Prisma, with `SELECT ... FOR UPDATE` row
+  locks, an advisory lock for per-tenant order numbering, `SKIP LOCKED` outbox claims and
+  interactive transactions. The sandbox it was written in has no PostgreSQL server, so it
+  typechecks and nothing more. Treat it as unverified until it has run the integration suite
+  against a live database. The default `STORE=memory` is what the suite exercises.
 - **No web client yet.** The API and worker are done; `apps/web` (React + Vite + TanStack
   Query) is the next milestone. There is no dashboard UI to screenshot today.
 - **Benchmarks are not measured.** `tests/load/order-flow.js` and the targets in
