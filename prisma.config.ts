@@ -1,10 +1,16 @@
+import 'dotenv/config';
 import { defineConfig, env } from 'prisma/config';
 
 /**
- * Prisma 7 moves the connection URL out of schema.prisma. Migrate and studio read it
- * from here; the application builds its own client with the pg driver adapter
- * (packages/db/src/prisma.ts), so runtime and CLI share one URL.
+ * Prisma 7 moves the connection URL out of schema.prisma.
+ *
+ * `prisma generate` never opens a connection, but it still validates this config, so a fresh
+ * clone with no .env (or a shell that has not exported DATABASE_URL) must not fail. The
+ * fallback is the compose default; anything that actually connects - migrate, studio, the app -
+ * uses whatever DATABASE_URL it is given and fails loudly if that is wrong.
  */
+const FALLBACK_DATABASE_URL = 'postgresql://orderflow:orderflow@localhost:5432/orderflow';
+
 export default defineConfig({
   schema: 'prisma/schema.prisma',
   migrations: {
@@ -12,6 +18,6 @@ export default defineConfig({
     seed: 'tsx prisma/seed.ts',
   },
   datasource: {
-    url: env('DATABASE_URL'),
+    url: process.env.DATABASE_URL ?? env('DATABASE_URL') ?? FALLBACK_DATABASE_URL,
   },
 });
