@@ -47,6 +47,8 @@
     "verify": "npm run lint && npm run typecheck && npm run web:typecheck && npm run test:coverage && npm run web:build",
     "web:dev": "npm run dev -w apps/web",
     "web:build": "npm run build -w apps/web",
-    "web:typecheck": "tsc -p apps/web --noEmit"
+    "web:typecheck": "tsc -p apps/web --noEmit",
+    "demo": "tsx scripts/demo-server.ts",
+    "demo:pg": "tsx scripts/pg-runner.ts"
   }
 }

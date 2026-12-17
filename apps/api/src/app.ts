@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import express, { type Express } from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
@@ -14,7 +16,15 @@ import type { Container } from './container';
  * Express application (spec 03/08/09). The raw-body webhook route is mounted before the
  * JSON parser so the signature is verified over the exact bytes the provider sent.
  */
-export function createApp(container: Container): Express {
+export interface AppOptions {
+  /**
+   * Directory of a built web client to serve from the same origin, with a SPA fallback. The
+   * hosted demo image passes it; the compose stack leaves it out because nginx serves the client.
+   */
+  readonly webDir?: string;
+}
+
+export function createApp(container: Container, options: AppOptions = {}): Express {
   const app = express();
   const { config, logger, store } = container;
 
@@ -74,6 +84,20 @@ export function createApp(container: Container): Express {
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
+  /**
+   * The one health endpoint a hosting platform should point at: healthy only when the database
+   * answers a read, so a platform restart loop starts when the database is gone, not before.
+   */
+  app.get('/healthz', async (_req, res) => {
+    try {
+      await store.transaction((repos) => repos.tenants.findBySlug('__readiness__'), { system: true });
+      res.json({ status: 'ok', store: config.STORE });
+    } catch (error) {
+      logger.error({ err: error }, 'healthz failed');
+      res.status(503).json({ status: 'unavailable' });
+    }
+  });
+
   app.get('/health/live', (_req, res) => {
     res.json({ status: 'ok', uptimeSeconds: Math.round(process.uptime()) });
   });
@@ -91,6 +115,15 @@ export function createApp(container: Container): Express {
 
   app.use('/api/v1/auth', authRouter(container, limiters.auth));
   app.use('/api/v1/tenants', tenantRouter(container, limiters.general));
+
+  // Mounted before the 404 handler, so a deep link like /orders returns the SPA shell rather
+  // than a JSON 404. API and health paths are excluded from the fallback.
+  if (options.webDir && existsSync(options.webDir)) {
+    app.use(express.static(options.webDir, { index: false, maxAge: '1h' }));
+    app.get(/^(?!\/api\/|\/healthz|\/health\/).*/, (_req, res) => {
+      res.sendFile(join(options.webDir as string, 'index.html'));
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler(logger));

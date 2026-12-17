@@ -55,6 +55,13 @@ Without Docker: `npm install`, `cp .env.example .env`, then `npm run dev` for th
 and `npm run web:dev` for the client on :5173. With `STORE=memory` that needs no database at
 all, which is how most of the tests run.
 
+## Try it without a server
+
+`docs/demo-hosting.md` has the free-tier path: one Docker image (`infra/docker/Dockerfile.demo`)
+that serves the API and the built client from one origin, applies migrations on boot, seeds the
+demo workspace if it is missing, and runs the worker's jobs inline because the free tier has no
+Redis. `render.yaml` is the blueprint; Neon provides the database.
+
 ## Architecture
 
 ```

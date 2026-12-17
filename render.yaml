@@ -1,0 +1,36 @@
+# Render blueprint for the free-tier demo: one Docker web service, no Redis, no worker process,
+# and a Neon Postgres created separately (Render's free Postgres expires; Neon's does not).
+#
+#   https://render.com/docs/blueprint-spec
+#
+# Set DATABASE_URL and APP_ORIGIN by hand in the dashboard after the first deploy: DATABASE_URL
+# comes from Neon (append ?sslmode=require), and APP_ORIGIN is the service's own URL.
+services:
+  - type: web
+    name: orderflow-demo
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./infra/docker/Dockerfile.demo
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: STORE
+        value: postgres
+      - key: EXPOSE_DEV_TOKENS
+        value: 'false'
+      - key: PAYMENT_PROVIDER
+        value: mock
+      - key: DEMO_INLINE_WORKER
+        value: 'on'
+      - key: LOG_LEVEL
+        value: info
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_ORIGIN
+        sync: false
