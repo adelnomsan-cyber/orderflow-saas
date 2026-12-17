@@ -33,16 +33,24 @@ jobs:
       JWT_SECRET: ci-secret-value-that-is-long-enough-32
       NODE_ENV: test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Belt and braces: the root postinstall already generates the client, but a skipped
+      # lifecycle script must not turn into six confusing type errors later.
+      - name: Generate Prisma client
+        run: npx prisma generate
       - name: Lint
         run: npm run lint
       - name: Typecheck
         run: npm run typecheck
+      - name: Web typecheck and build
+        run: |
+          npm run web:typecheck
+          npm run web:build
       - name: Prisma schema and migration drift
         run: |
           npx prisma validate
@@ -51,8 +59,13 @@ jobs:
         run: npx prisma migrate deploy
       - name: Unit and integration tests with coverage
         run: npm run test:coverage
+      - name: PostgreSQL verification (embedded server)
+        run: npx tsx scripts/verify-postgres.ts
       - name: Secret scan
-        uses: gitleaks/gitleaks-action@v2
+        # gitleaks-action needs a licence for private repositories, so it runs once the
+        # repository is public rather than failing the build today.
+        if: ${{ !github.event.repository.private }}
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Dependency audit (high and above)
