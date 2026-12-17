@@ -143,6 +143,43 @@ async function main(): Promise<void> {
     log('report + audit');
     const sales = await request(app).get(`/api/v1/tenants/${tenantId}/reports/sales`).set(auth).expect(200);
     assert(sales.body.capturedMinor === '2500' && sales.body.netMinor === '1500', 'sales report nets the refund');
+    // Analytics runs four aggregate queries that only exist in the Prisma adapter, so this is the
+    // check that turns "the in-memory store agrees with itself" into "PostgreSQL returns the same
+    // numbers": captured 2500 less a 1000 refund, one paid order, one product, nothing left on the
+    // shelf, and no previous period to compare against.
+    const analytics = await request(app).get(`/api/v1/tenants/${tenantId}/reports/analytics`).set(auth).expect(200);
+    assert(
+      analytics.body.revenue.capturedMinor === '2500' &&
+        analytics.body.revenue.refundedMinor === '1000' &&
+        analytics.body.revenue.netMinor === sales.body.netMinor,
+      `analytics revenue matches the sales report (${analytics.body.revenue.netMinor} vs ${sales.body.netMinor})`,
+    );
+    assert(analytics.body.revenue.refundRatePct === 40, `refund rate is 40% of captured (got ${analytics.body.revenue.refundRatePct})`);
+    assert(
+      analytics.body.revenue.ordersPaid === 1 && analytics.body.revenue.averageOrderMinor === '2500',
+      `one paid order, average order 2500 (got ${analytics.body.revenue.ordersPaid}/${analytics.body.revenue.averageOrderMinor})`,
+    );
+    assert(
+      analytics.body.topProducts.length === 1 &&
+        analytics.body.topProducts[0].sku === 'PG-1' &&
+        analytics.body.topProducts[0].unitsSold === 1,
+      'top products lists the one widget sold',
+    );
+    assert(
+      analytics.body.customers.customers === 1 && analytics.body.customers.repeat === 0,
+      'one customer, no repeat purchase',
+    );
+    assert(
+      analytics.body.stock.units === 0 && analytics.body.stock.valueMinor === '0' && analytics.body.stock.lowStockCount === 1,
+      `stock value is empty and flagged low (${JSON.stringify(analytics.body.stock)})`,
+    );
+    const dailyTotal = analytics.body.daily.reduce((sum: bigint, day: { amountMinor: string }) => sum + BigInt(day.amountMinor), 0n);
+    assert(
+      analytics.body.daily.length === 31 && dailyTotal === 1500n,
+      `dense daily series sums to the net (${analytics.body.daily.length} days, ${dailyTotal})`,
+    );
+    assert(analytics.body.revenue.netChangePct === null, 'no previous period means no percentage');
+
     const audit = await request(app).get(`/api/v1/tenants/${tenantId}/audit-logs?limit=50`).set(auth).expect(200);
     assert(audit.body.items.length >= 6, `audit trail has ${audit.body.items.length} entries`);
 
