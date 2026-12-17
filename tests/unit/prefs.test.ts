@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolvePreferences } from '../../apps/web/src/lib/prefs';
+import { resolvePreferences } from '../../apps/web/src/lib/preferences-model';
 
 /**
  * The disagreement case: a browser that cached one choice, an account that says the other.

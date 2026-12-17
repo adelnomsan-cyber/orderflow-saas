@@ -1,13 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from './api';
 import { isRtl, setLanguage, type Language } from './i18n';
+import {
+  PREFERENCES_STORAGE_KEY as STORAGE_KEY,
+  readCachedPreferences,
+  resolvePreferences,
+  type Preferences,
+  type Theme,
+} from './preferences-model';
 
-export type Theme = 'light' | 'dark';
-
-export interface Preferences {
-  theme: Theme;
-  language: Language;
-}
+export type { Language, Preferences, Theme } from './preferences-model';
 
 interface PrefsValue extends Preferences {
   ready: boolean;
@@ -17,40 +19,9 @@ interface PrefsValue extends Preferences {
   load(): Promise<void>;
 }
 
-const STORAGE_KEY = 'orderflow.preferences';
-const DEFAULTS: Preferences = { theme: 'light', language: 'en' };
 const PrefsContext = createContext<PrefsValue | null>(null);
 
-const readLocal = (): Preferences => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULTS;
-    const parsed = JSON.parse(raw) as Partial<Preferences>;
-    return {
-      theme: parsed.theme === 'dark' ? 'dark' : 'light',
-      language: parsed.language === 'ar' ? 'ar' : 'en',
-    };
-  } catch {
-    return DEFAULTS;
-  }
-};
-
-/**
- * The server's answer wins, key by key. The cache is only there to paint the first frame without
- * a flash; a stored value never overrides what the account says. A key the server has never been
- * given falls back to the cache, so a brand new account keeps whatever this device was using.
- */
-export function resolvePreferences(
-  server: Partial<Preferences> | undefined,
-  cached: Preferences,
-): Preferences {
-  const pick = <T extends string>(remote: unknown, allowed: readonly T[], fallback: T): T =>
-    allowed.includes(remote as T) ? (remote as T) : fallback;
-  return {
-    theme: pick(server?.theme, ['light', 'dark'] as const, cached.theme),
-    language: pick(server?.language, ['en', 'ar'] as const, cached.language),
-  };
-}
+const readLocal = (): Preferences => readCachedPreferences((key) => localStorage.getItem(key));
 
 const apply = (prefs: Preferences): void => {
   const root = document.documentElement;
