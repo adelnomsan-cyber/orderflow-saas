@@ -14,6 +14,7 @@ import { InventoryService } from './modules/inventory/inventory-service';
 import { OrderService } from './modules/orders/order-service';
 import { PaymentService } from './modules/payments/payment-service';
 import { MockPaymentProvider } from './modules/payments/mock-payment-provider';
+import { StripePaymentProvider } from './modules/payments/stripe-payment-provider';
 import type { PaymentProvider } from './modules/payments/payment-provider';
 import { MockShippingProvider, type ShippingProvider } from './modules/shipping/shipping-provider';
 import { ReportingService } from './modules/reporting/reporting-service';
@@ -52,6 +53,21 @@ const requireDatabaseUrl = (url: string | undefined): string => {
   return url;
 };
 
+/** Payment provider factory (spec 07): the rest of the app only ever sees the interface. */
+export function selectPaymentProvider(config: AppConfig): PaymentProvider {
+  if (config.PAYMENT_PROVIDER === 'stripe') {
+    if (!config.STRIPE_SECRET_KEY || !config.STRIPE_WEBHOOK_SECRET) {
+      throw new Error('PAYMENT_PROVIDER=stripe requires STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET');
+    }
+    return new StripePaymentProvider({
+      secretKey: config.STRIPE_SECRET_KEY,
+      webhookSecret: config.STRIPE_WEBHOOK_SECRET,
+      ...(config.STRIPE_API_BASE ? { apiBase: config.STRIPE_API_BASE } : {}),
+    });
+  }
+  return new MockPaymentProvider(config.PAYMENT_ACCOUNT, config.PAYMENT_WEBHOOK_SECRET);
+}
+
 /**
  * Composition root (spec 03: "inject dependencies at composition root"). Nothing below this
  * file constructs a provider or a store; tests override exactly the pieces they need.
@@ -74,8 +90,7 @@ export function createContainer(overrides: ContainerOverrides = {}): Container {
     audience: config.JWT_AUDIENCE,
     accessTtlSeconds: config.ACCESS_TOKEN_TTL_SECONDS,
   });
-  const payments =
-    overrides.payments ?? new MockPaymentProvider(config.PAYMENT_ACCOUNT, config.PAYMENT_WEBHOOK_SECRET);
+  const payments = overrides.payments ?? selectPaymentProvider(config);
   const shipping = overrides.shipping ?? new MockShippingProvider(config.SHIPPING_CARRIER);
 
   const orderService = new OrderService(config, shipping);

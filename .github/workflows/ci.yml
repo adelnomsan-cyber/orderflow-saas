@@ -81,3 +81,4 @@ jobs:
           docker build -f infra/docker/Dockerfile.api -t orderflow-api:ci .
           docker build -f infra/docker/Dockerfile.worker -t orderflow-worker:ci .
           docker build -f infra/docker/Dockerfile.web -t orderflow-web:ci .
+          docker images --format 'built image: {{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}' orderflow-api orderflow-worker orderflow-web

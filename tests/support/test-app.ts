@@ -30,10 +30,14 @@ export function testConfig(overrides: Record<string, string> = {}): AppConfig {
   } as NodeJS.ProcessEnv);
 }
 
-export function createHarness(overrides: Record<string, string> = {}): TestHarness {
+export function createHarness(
+  overrides: Record<string, string> = {},
+  deps: { readonly payments?: import('../../apps/api/src/modules/payments/payment-provider').PaymentProvider } = {},
+): TestHarness {
   const config = testConfig(overrides);
   const store = createMemoryStore();
-  const provider = new MockPaymentProvider(config.PAYMENT_ACCOUNT, config.PAYMENT_WEBHOOK_SECRET);
+  const provider = (deps.payments as MockPaymentProvider | undefined) ??
+    new MockPaymentProvider(config.PAYMENT_ACCOUNT, config.PAYMENT_WEBHOOK_SECRET);
   const container = createContainer({
     config,
     store,

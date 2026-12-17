@@ -107,7 +107,17 @@ export class PaymentService {
       externalId: result.externalId,
       amountMinor: order.totalMinor,
       currency: order.currency,
-      status: result.status === 'CAPTURED' ? 'CAPTURED' : result.status === 'FAILED' ? 'FAILED' : 'UNKNOWN',
+      // PENDING means the provider accepted the attempt and is waiting on the payer (a Stripe
+      // intent that needs confirmation, for example); UNKNOWN means we lost the answer and must
+      // reconcile. They are different states, so they are recorded differently.
+      status:
+        result.status === 'CAPTURED'
+          ? 'CAPTURED'
+          : result.status === 'FAILED'
+            ? 'FAILED'
+            : result.status === 'PENDING'
+              ? 'PENDING'
+              : 'UNKNOWN',
       attemptNo,
       failureCode: result.failureCode ?? null,
     });

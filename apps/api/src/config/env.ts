@@ -20,7 +20,10 @@ const schema = z
     ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
     APP_ORIGIN: z.string().min(1).default('http://localhost:5173'),
-    PAYMENT_PROVIDER: z.enum(['mock']).default('mock'),
+    PAYMENT_PROVIDER: z.enum(['mock', 'stripe']).default('mock'),
+    STRIPE_SECRET_KEY: z.string().min(1).optional(),
+    STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
+    STRIPE_API_BASE: z.string().min(1).default('https://api.stripe.com'),
     PAYMENT_ACCOUNT: z.string().min(1).default('acct_mock_default'),
     PAYMENT_WEBHOOK_SECRET: z.string().min(8).default('whsec_dev_mock_secret'),
     SHIPPING_CARRIER: z.string().min(1).default('mock-carrier'),
@@ -49,6 +52,14 @@ const schema = z
       }
       if (value.STORE === 'postgres' && !value.DATABASE_URL) {
         ctx.addIssue({ code: 'custom', path: ['DATABASE_URL'], message: 'DATABASE_URL is required with STORE=postgres' });
+      }
+    }
+    if (value.PAYMENT_PROVIDER === 'stripe') {
+      if (!value.STRIPE_SECRET_KEY) {
+        ctx.addIssue({ code: 'custom', path: ['STRIPE_SECRET_KEY'], message: 'STRIPE_SECRET_KEY is required with PAYMENT_PROVIDER=stripe' });
+      }
+      if (!value.STRIPE_WEBHOOK_SECRET) {
+        ctx.addIssue({ code: 'custom', path: ['STRIPE_WEBHOOK_SECRET'], message: 'STRIPE_WEBHOOK_SECRET is required with PAYMENT_PROVIDER=stripe' });
       }
     }
   });
