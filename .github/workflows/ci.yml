@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: orderflow
+          POSTGRES_PASSWORD: orderflow
+          POSTGRES_DB: orderflow
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U orderflow" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://orderflow:orderflow@localhost:5432/orderflow
+      REDIS_QUEUE_URL: redis://localhost:6379/0
+      JWT_SECRET: ci-secret-value-that-is-long-enough-32
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Prisma schema and migration drift
+        run: |
+          npx prisma validate
+          npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --exit-code
+      - name: Apply migrations to a clean database
+        run: npx prisma migrate deploy
+      - name: Unit and integration tests with coverage
+        run: npm run test:coverage
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Dependency audit (high and above)
+        run: npm audit --audit-level=high
+      - name: Container build
+        run: |
+          docker build -f infra/docker/Dockerfile.api -t orderflow-api:ci .
+          docker build -f infra/docker/Dockerfile.worker -t orderflow-worker:ci .

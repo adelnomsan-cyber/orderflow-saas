@@ -1,0 +1,75 @@
+# Local stack: API, worker, PostgreSQL, Redis (queue) and Redis (cache), plus a mail
+# catcher. Redis is split in two instances on purpose (spec 03: job eviction must not
+# evict the cache).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: orderflow
+      POSTGRES_PASSWORD: orderflow
+      POSTGRES_DB: orderflow
+    ports: ['5432:5432']
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U orderflow -d orderflow']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis-queue:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports: ['6379:6379']
+    volumes: ['redisqueue:/data']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis-cache:
+    image: redis:7-alpine
+    command: ['redis-server', '--maxmemory', '256mb', '--maxmemory-policy', 'allkeys-lru']
+    ports: ['6380:6379']
+    volumes: ['rediscache:/data']
+
+  mailcatcher:
+    image: schickling/mailcatcher
+    ports: ['1025:1025', '1080:1080']
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql://orderflow:orderflow@postgres:5432/orderflow
+      REDIS_QUEUE_URL: redis://redis-queue:6379/0
+      REDIS_CACHE_URL: redis://redis-cache:6379/0
+      SMTP_URL: smtp://mailcatcher:1025
+      NODE_ENV: production
+      EXPOSE_DEV_TOKENS: 'false'
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis-queue: { condition: service_healthy }
+    ports: ['3000:3000']
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.worker
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql://orderflow:orderflow@postgres:5432/orderflow
+      REDIS_QUEUE_URL: redis://redis-queue:6379/0
+      SMTP_URL: smtp://mailcatcher:1025
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis-queue: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisqueue:
+  rediscache:
