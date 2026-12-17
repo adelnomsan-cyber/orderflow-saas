@@ -67,6 +67,13 @@ const schema = z
     // Development convenience only: returns verification/reset tokens in the response body
     // because no mail catcher is reachable from this environment. Never enabled in production.
     EXPOSE_DEV_TOKENS: envFlag(false),
+    // Two-factor (P2). The secret is encrypted with this key; it defaults to the JWT secret,
+    // which means rotating that secret also invalidates enrolled authenticators.
+    MFA_ENCRYPTION_KEY: z.string().min(16).optional(),
+    MFA_ISSUER: z.string().min(1).default('OrderFlow'),
+    // When on, owners and managers cannot use the tenant API until they have confirmed a
+    // second factor. Off by default so the demo stays usable.
+    MFA_REQUIRED_FOR_PRIVILEGED: envFlag(false),
     SMTP_URL: z.string().min(1).optional(),
     MAIL_FROM: z.string().min(1).default('no-reply@orderflow.local'),
   })

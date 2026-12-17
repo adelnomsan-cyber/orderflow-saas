@@ -8,3 +8,4 @@ export * from './pagination';
 export * from './refunds';
 export * from './reservations';
 export * from './roles';
+export * from './totp';

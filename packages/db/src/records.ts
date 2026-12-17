@@ -217,6 +217,22 @@ export interface PaymentRecord {
   updatedAt: Date;
 }
 
+export interface MfaRecord {
+  userId: string;
+  secretCiphertext: string;
+  confirmedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface RecoveryCodeRecord {
+  id: string;
+  userId: string;
+  codeHash: string;
+  usedAt: Date | null;
+  createdAt: Date;
+}
+
 export interface RefundRecord {
   id: string;
   tenantId: string;

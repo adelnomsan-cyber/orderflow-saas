@@ -33,3 +33,13 @@ export const verifyEmailBody = z.object({ token: z.string().min(20).max(400) });
 
 export type RegisterBody = z.infer<typeof registerBody>;
 export type LoginBody = z.infer<typeof loginBody>;
+
+/** A six-digit authenticator code, or a recovery code in either shape. */
+export const mfaCodeBody = z.object({
+  code: z.string().trim().min(6).max(64),
+});
+
+export const mfaVerifyLoginBody = z.object({
+  mfaToken: z.string().min(10),
+  code: z.string().trim().min(6).max(64),
+});

@@ -134,7 +134,7 @@ export function tenantRouter(container: Container, generalLimiter: RequestHandle
 
   // ---- everything below is scoped to one tenant --------------------------------
   const scoped = Router({ mergeParams: true });
-  scoped.use(resolveTenant(store));
+  scoped.use(resolveTenant(store, { mfaRequiredForPrivileged: container.config.MFA_REQUIRED_FOR_PRIVILEGED }));
   router.use('/:tenantId', scoped);
 
   scoped.get('/members', async (req, res) => {

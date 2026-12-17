@@ -28,6 +28,13 @@ export interface AuthResult extends AuthTokens {
   readonly verificationToken?: string;
 }
 
+/** Returned by login when the password was right but the second factor is still missing. */
+export interface MfaChallenge {
+  readonly mfaRequired: true;
+  readonly userId: string;
+  readonly email: string;
+}
+
 export interface PublicUser {
   readonly id: string;
   readonly email: string;
@@ -143,7 +150,11 @@ export class AuthService {
     });
   }
 
-  async login(repos: Repositories, input: { email: string; password: string }, meta: AuthMeta): Promise<AuthResult> {
+  async login(
+    repos: Repositories,
+    input: { email: string; password: string },
+    meta: AuthMeta,
+  ): Promise<AuthResult | MfaChallenge> {
     const user = await repos.users.findByNormalizedEmail(normalizeEmail(input.email));
     // Same error for unknown account, wrong password and disabled account.
     const genericFailure = unauthenticated('Invalid email or password');
@@ -157,6 +168,22 @@ export class AuthService {
       throw genericFailure;
     }
     if (!user.verifiedAt) throw forbidden('Verify your email address before signing in');
+    // No session is created until the second factor is presented: a password alone must not
+    // leave a usable session behind.
+    const mfa = await repos.mfa.findByUser(user.id);
+    if (mfa?.confirmedAt) return { mfaRequired: true, userId: user.id, email: user.email };
+    const tokens = await this.issueSession(repos, user, meta);
+    return {
+      ...tokens,
+      user: toPublicUser(user),
+      tenants: await repos.tenants.listForUser(user.id),
+    };
+  }
+
+  /** Issues the session once the second factor has been verified. */
+  async completeLogin(repos: Repositories, userId: string, meta: AuthMeta): Promise<AuthResult> {
+    const user = await repos.users.findById(userId);
+    if (!user || user.status !== 'ACTIVE') throw unauthenticated('Account is not active');
     const tokens = await this.issueSession(repos, user, meta);
     return {
       ...tokens,

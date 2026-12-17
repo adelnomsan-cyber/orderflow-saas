@@ -56,6 +56,36 @@ export class TokenService {
     }
   }
 
+  /**
+   * The token handed back when a password is right but the second factor is missing. It proves
+   * only "this person passed the password step", expires in five minutes, and is rejected by
+   * verifyAccessToken because it carries no session.
+   */
+  async signMfaToken(userId: string): Promise<string> {
+    return new SignJWT({ purpose: 'mfa' })
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setSubject(userId)
+      .setIssuer(this.config.issuer)
+      .setAudience(this.config.audience)
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(this.key);
+  }
+
+  async verifyMfaToken(token: string): Promise<{ userId: string }> {
+    try {
+      const { payload } = await jwtVerify(token, this.key, {
+        algorithms: ['HS256'],
+        issuer: this.config.issuer,
+        audience: this.config.audience,
+      });
+      if (payload.purpose !== 'mfa' || typeof payload.sub !== 'string') throw unauthenticated('Not a two-factor token');
+      return { userId: payload.sub };
+    } catch {
+      throw unauthenticated('Two-factor challenge is invalid or expired');
+    }
+  }
+
   issueRefreshToken(): { token: string; tokenHash: string } {
     const token = randomBytes(32).toString('base64url');
     return { token, tokenHash: this.hashRefreshToken(token) };

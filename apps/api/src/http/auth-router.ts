@@ -3,11 +3,14 @@ import { DomainError } from '@orderflow/domain';
 import {
   forgotPasswordBody,
   loginBody,
+  mfaCodeBody,
+  mfaVerifyLoginBody,
   refreshBody,
   registerBody,
   resetPasswordBody,
   verifyEmailBody,
 } from '@orderflow/contracts';
+import { authenticate, requireAuth } from '../middleware/auth';
 import { parse } from '../core/validation';
 import { requestMeta } from './context';
 import type { Container } from '../container';
@@ -21,6 +24,17 @@ const cookieOptions = (container: Container): CookieOptions => ({
   path: '/api/v1/auth',
   maxAge: container.config.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
 });
+
+/** One place that writes the refresh cookie and the login response body. */
+function sendSession(res: import('express').Response, container: Container, result: import('../modules/auth/auth-service').AuthResult): void {
+  res.cookie(REFRESH_COOKIE, result.refreshToken, cookieOptions(container));
+  res.status(200).json({
+    user: result.user,
+    tenants: result.tenants.map((tenant) => ({ id: tenant.id, name: tenant.name, slug: tenant.slug, currency: tenant.currency })),
+    accessToken: result.accessToken,
+    expiresIn: result.accessTokenExpiresIn,
+  });
+}
 
 /** Auth routes (FR-01). No tenant is involved, so these sit outside /tenants/:tenantId. */
 export function authRouter(container: Container, authLimiter: import('express').RequestHandler): Router {
@@ -76,13 +90,57 @@ export function authRouter(container: Container, authLimiter: import('express').
     const result = await authTx((repos) =>
       container.authService.login(repos, { email: body.email, password: body.password }, requestMeta(req)),
     );
-    res.cookie(REFRESH_COOKIE, result.refreshToken, cookieOptions(container));
-    res.status(200).json({
-      user: result.user,
-      tenants: result.tenants.map((tenant) => ({ id: tenant.id, name: tenant.name, slug: tenant.slug, currency: tenant.currency })),
-      accessToken: result.accessToken,
-      expiresIn: result.accessTokenExpiresIn,
+    if ('mfaRequired' in result) {
+      // The password was right; no session exists yet. The challenge token only proves that.
+      const mfaToken = await container.tokens.signMfaToken(result.userId);
+      res.status(401).json({
+        error: {
+          code: 'MFA_REQUIRED',
+          message: 'Two-factor code required',
+          requestId: req.requestId,
+          details: { mfaToken },
+        },
+      });
+      return;
+    }
+    sendSession(res, container, result);
+  });
+
+  router.post('/mfa/verify-login', authLimiter, async (req, res) => {
+    const body = parse(mfaVerifyLoginBody, req.body);
+    const { userId } = await container.tokens.verifyMfaToken(body.mfaToken);
+    const result = await authTx(async (repos) => {
+      await container.mfaService.verifySecondFactor(repos, userId, body.code);
+      return container.authService.completeLogin(repos, userId, requestMeta(req));
     });
+    sendSession(res, container, result);
+  });
+
+  /** Enrolment returns the otpauth URI once. There is no endpoint that reads the secret back. */
+  router.post('/mfa/enroll', authenticate(container.tokens, store), requireAuth, async (req, res) => {
+    const user = await authTx((repos) => repos.users.findById(req.actor!.userId));
+    if (!user) {
+      res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Account not found', requestId: req.requestId } });
+      return;
+    }
+    const result = await authTx((repos) => container.mfaService.enroll(repos, { id: user.id, email: user.email }));
+    res.status(201).json(result);
+  });
+
+  router.post('/mfa/confirm', authenticate(container.tokens, store), requireAuth, async (req, res) => {
+    const body = parse(mfaCodeBody, req.body);
+    const status = await authTx((repos) => container.mfaService.confirm(repos, req.actor!.userId, body.code));
+    res.status(200).json(status);
+  });
+
+  router.get('/mfa', authenticate(container.tokens, store), requireAuth, async (req, res) => {
+    res.json(await authTx((repos) => container.mfaService.status(repos, req.actor!.userId)));
+  });
+
+  router.post('/mfa/disable', authenticate(container.tokens, store), requireAuth, async (req, res) => {
+    const body = parse(mfaCodeBody, req.body);
+    await authTx((repos) => container.mfaService.disable(repos, req.actor!.userId, body.code));
+    res.status(204).send();
   });
 
   router.post('/refresh', authLimiter, async (req, res) => {

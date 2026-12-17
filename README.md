@@ -118,6 +118,8 @@ claims are worth more than the rest, so each has a test that fails if it stops b
 | Two buyers racing for the last unit: one wins, stock never goes negative | `tests/integration/orders.test.ts`, last-unit race; the loser gets `INSUFFICIENT_STOCK` and the ledger still adds up |
 | A tenant cannot read another tenant's rows, even with the application layer bypassed | `tests/integration/rls.test.ts`: 9 assertions against real PostgreSQL as a non-owner role, no context returns nothing, cross-tenant `SELECT`, `UPDATE` and `INSERT` all refused |
 | Refunds can never exceed what was captured, including concurrent refunds | `tests/integration/payments.test.ts`, refund ceiling and concurrent refunds |
+| The second factor cannot be read back, replayed or removed with a stolen session | `tests/integration/mfa.test.ts`: the secret appears once in the otpauth URI and no endpoint returns it, a right password creates no session until a code is presented, a recovery code is spent on first use, and disabling needs a working code |
+| A warehouse transfer either happens on both sides or not at all | `tests/integration/inventory.test.ts`: a shortfall on the second line leaves both warehouses and the ledger untouched |
 | A redelivered webhook or a retried request is a no-op | `tests/integration/payments.test.ts` and `worker.test.ts`: duplicate delivery processed once, same idempotency key returns the first result |
 
 Two more run outside the test runner: `npx tsx scripts/verify-postgres.ts` walks the whole order

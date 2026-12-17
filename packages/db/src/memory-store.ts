@@ -16,6 +16,7 @@ import type {
   IdempotencyRecord,
   InvitationRecord,
   InventoryRecord,
+  MfaRecord,
   MembershipRecord,
   NotificationRecord,
   OrderItemRecord,
@@ -23,6 +24,7 @@ import type {
   OutboxRecord,
   PaymentRecord,
   ProductRecord,
+  RecoveryCodeRecord,
   RefundRecord,
   ReservationRecord,
   Role,
@@ -60,6 +62,8 @@ export interface MemoryState {
   outbox: Map<string, OutboxRecord>;
   audit: Map<string, AuditRecord>;
   notifications: Map<string, NotificationRecord>;
+  mfa: Map<string, MfaRecord>;
+  recoveryCodes: Map<string, RecoveryCodeRecord>;
   orderNumbers: Map<string, number>;
 }
 
@@ -85,6 +89,8 @@ const emptyState = (): MemoryState => ({
   idempotency: new Map(),
   outbox: new Map(),
   audit: new Map(),
+  mfa: new Map(),
+  recoveryCodes: new Map(),
   notifications: new Map(),
   orderNumbers: new Map(),
 });
@@ -748,6 +754,60 @@ function buildRepositories(get: () => MemoryState): Repositories {
     },
   };
 
+  const mfa: Repositories['mfa'] = {
+    async findByUser(userId) {
+      return get().mfa.get(userId) ?? null;
+    },
+    async upsert(userId, secretCiphertext) {
+      const existing = get().mfa.get(userId);
+      const record: MfaRecord = {
+        userId,
+        secretCiphertext,
+        // A re-enrolment starts unconfirmed: the user has to prove the new secret works.
+        confirmedAt: existing?.confirmedAt ?? null,
+        createdAt: existing?.createdAt ?? new Date(),
+        updatedAt: new Date(),
+      };
+      get().mfa.set(userId, record);
+      return record;
+    },
+    async confirm(userId) {
+      const existing = get().mfa.get(userId);
+      if (!existing) throw notFound('No two-factor enrolment for this user');
+      const record: MfaRecord = { ...existing, confirmedAt: new Date(), updatedAt: new Date() };
+      get().mfa.set(userId, record);
+      return record;
+    },
+    async delete(userId) {
+      get().mfa.delete(userId);
+    },
+  };
+
+  const recoveryCodes: Repositories['recoveryCodes'] = {
+    async replaceAll(userId, codeHashes) {
+      for (const [id, record] of get().recoveryCodes) {
+        if (record.userId === userId) get().recoveryCodes.delete(id);
+      }
+      for (const codeHash of codeHashes) {
+        const record: RecoveryCodeRecord = {
+          id: randomUUID(),
+          userId,
+          codeHash,
+          usedAt: null,
+          createdAt: new Date(),
+        };
+        get().recoveryCodes.set(record.id, record);
+      }
+    },
+    async listByUser(userId) {
+      return [...get().recoveryCodes.values()].filter((record) => record.userId === userId);
+    },
+    async markUsed(id) {
+      const record = get().recoveryCodes.get(id);
+      if (record) get().recoveryCodes.set(id, { ...record, usedAt: new Date() });
+    },
+  };
+
   const refunds: Repositories['refunds'] = {
     async create(input) {
       if (input.externalId) {
@@ -1016,6 +1076,8 @@ function buildRepositories(get: () => MemoryState): Repositories {
     orders,
     payments,
     refunds,
+    mfa,
+    recoveryCodes,
     shipments,
     webhooks,
     idempotency,

@@ -19,6 +19,7 @@ import { PaymobPaymentProvider } from './modules/payments/paymob-payment-provide
 import type { PaymentProvider } from './modules/payments/payment-provider';
 import { MockShippingProvider, type ShippingProvider } from './modules/shipping/shipping-provider';
 import { ReportingService } from './modules/reporting/reporting-service';
+import { MfaService } from './modules/auth/mfa-service';
 
 export interface Container {
   readonly config: AppConfig;
@@ -37,6 +38,7 @@ export interface Container {
   readonly orderService: OrderService;
   readonly paymentService: PaymentService;
   readonly reportingService: ReportingService;
+  readonly mfaService: MfaService;
 }
 
 export interface ContainerOverrides {
@@ -130,5 +132,9 @@ export function createContainer(overrides: ContainerOverrides = {}): Container {
     orderService,
     paymentService: new PaymentService(payments, orderService, config),
     reportingService: new ReportingService(),
+    mfaService: new MfaService({
+      encryptionKey: config.MFA_ENCRYPTION_KEY ?? config.JWT_SECRET,
+      issuer: config.MFA_ISSUER,
+    }),
   };
 }

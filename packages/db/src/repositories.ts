@@ -17,7 +17,9 @@ import type {
   OrderRecord,
   OrderState,
   OutboxRecord,
+  MfaRecord,
   PaymentRecord,
+  RecoveryCodeRecord,
   PaymentStatus,
   ProductRecord,
   RefundRecord,
@@ -262,6 +264,19 @@ export interface PaymentRepository {
   ): Promise<PaymentRecord>;
 }
 
+export interface MfaRepository {
+  findByUser(userId: string): Promise<MfaRecord | null>;
+  upsert(userId: string, secretCiphertext: string): Promise<MfaRecord>;
+  confirm(userId: string): Promise<MfaRecord>;
+  delete(userId: string): Promise<void>;
+}
+
+export interface RecoveryCodeRepository {
+  replaceAll(userId: string, codeHashes: readonly string[]): Promise<void>;
+  listByUser(userId: string): Promise<RecoveryCodeRecord[]>;
+  markUsed(id: string): Promise<void>;
+}
+
 export interface RefundRepository {
   create(input: {
     tenantId: string;
@@ -380,6 +395,8 @@ export interface Repositories {
   outbox: OutboxRepository;
   audit: AuditRepository;
   notifications: NotificationRepository;
+  mfa: MfaRepository;
+  recoveryCodes: RecoveryCodeRepository;
 }
 
 export interface TransactionOptions {

@@ -11,6 +11,8 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { buildPage, conflict, decodeCursor, notFound } from '@orderflow/domain';
 import type {
+  MfaRecord,
+  RecoveryCodeRecord,
   AuditRecord,
   CategoryRecord,
   CustomerRecord,
@@ -487,6 +489,34 @@ function buildRepositories(db: Db): Repositories {
     },
   };
 
+  const mfa: Repositories['mfa'] = {
+    findByUser: (userId) => db.userMfa.findUnique({ where: { userId } }) as Promise<MfaRecord | null>,
+    upsert: (userId, secretCiphertext) =>
+      db.userMfa.upsert({
+        where: { userId },
+        create: { userId, secretCiphertext },
+        update: { secretCiphertext, confirmedAt: null },
+      }) as Promise<MfaRecord>,
+    confirm: (userId) =>
+      db.userMfa.update({ where: { userId }, data: { confirmedAt: new Date() } }) as Promise<MfaRecord>,
+    delete: async (userId) => {
+      await db.userMfa.deleteMany({ where: { userId } });
+    },
+  };
+
+  const recoveryCodes: Repositories['recoveryCodes'] = {
+    replaceAll: async (userId, codeHashes) => {
+      await db.mfaRecoveryCode.deleteMany({ where: { userId } });
+      if (codeHashes.length === 0) return;
+      await db.mfaRecoveryCode.createMany({ data: codeHashes.map((codeHash) => ({ userId, codeHash })) });
+    },
+    listByUser: (userId) =>
+      db.mfaRecoveryCode.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } }) as Promise<RecoveryCodeRecord[]>,
+    markUsed: async (id) => {
+      await db.mfaRecoveryCode.update({ where: { id }, data: { usedAt: new Date() } });
+    },
+  };
+
   const refunds: Repositories['refunds'] = {
     create: (input) => db.refund.create({ data: input }) as Promise<RefundRecord>,
     findById: async (tenantId, id) => {
@@ -681,6 +711,8 @@ function buildRepositories(db: Db): Repositories {
     orders,
     payments,
     refunds,
+    mfa,
+    recoveryCodes,
     shipments,
     webhooks,
     idempotency,
