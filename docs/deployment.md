@@ -50,6 +50,10 @@ value is missing or still a development default.
 | --- | --- | --- |
 | `NODE_ENV` | `production` | Turns on the startup checks and the Secure cookie |
 | `DATABASE_URL` | your Postgres URL, as `orderflow_app` so row level security applies | Source of truth |
+| `PAYMENT_PROVIDER` | `mock` | `mock`, `stripe` or `paymob`; see `docs/payments.md` |
+| `PAYMOB_SECRET_KEY`, `PAYMOB_PUBLIC_KEY`, `PAYMOB_HMAC_SECRET` | none | required with `PAYMENT_PROVIDER=paymob` |
+| `PAYMOB_INTEGRATION_ID` | none | needed before Paymob can take a payment; numeric |
+| `PAYMOB_MODE` | `test` | `live` also needs `PAYMOB_ALLOW_LIVE=true` |
 | `DATABASE_POOL_MAX` | `10` | Connection pool ceiling; keep it near 2-3x the database's cores (see `docs/benchmarks/README.md`) |
 | `JWT_SECRET` | 32+ random characters | Startup refuses the development default |
 | `APP_ORIGIN` | the public URL of the web container | The only origin allowed by CORS |

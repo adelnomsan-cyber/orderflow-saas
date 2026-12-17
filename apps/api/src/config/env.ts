@@ -41,10 +41,21 @@ const schema = z
     ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7),
     APP_ORIGIN: z.string().min(1).default('http://localhost:5173'),
-    PAYMENT_PROVIDER: z.enum(['mock', 'stripe']).default('mock'),
+    PAYMENT_PROVIDER: z.enum(['mock', 'stripe', 'paymob']).default('mock'),
     STRIPE_SECRET_KEY: z.string().min(1).optional(),
     STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
     STRIPE_API_BASE: z.string().min(1).default('https://api.stripe.com'),
+    // Paymob (Egypt). Test credentials today; the Integration ID arrives later, so it is
+    // optional here and the adapter reports it as a precondition at payment time.
+    PAYMOB_SECRET_KEY: z.string().min(1).optional(),
+    PAYMOB_PUBLIC_KEY: z.string().min(1).optional(),
+    PAYMOB_HMAC_SECRET: z.string().min(1).optional(),
+    PAYMOB_INTEGRATION_ID: z.string().regex(/^\d+$/, 'PAYMOB_INTEGRATION_ID is numeric').optional(),
+    PAYMOB_MODE: z.enum(['test', 'live']).default('test'),
+    PAYMOB_ALLOW_LIVE: envFlag(false),
+    PAYMOB_BASE_URL: z.string().min(1).default('https://accept.paymob.com'),
+    PAYMOB_NOTIFICATION_URL: z.string().min(1).optional(),
+    PAYMOB_REDIRECTION_URL: z.string().min(1).optional(),
     PAYMENT_ACCOUNT: z.string().min(1).default('acct_mock_default'),
     PAYMENT_WEBHOOK_SECRET: z.string().min(8).default('whsec_dev_mock_secret'),
     SHIPPING_CARRIER: z.string().min(1).default('mock-carrier'),
@@ -73,6 +84,20 @@ const schema = z
       }
       if (value.STORE === 'postgres' && !value.DATABASE_URL) {
         ctx.addIssue({ code: 'custom', path: ['DATABASE_URL'], message: 'DATABASE_URL is required with STORE=postgres' });
+      }
+    }
+    if (value.PAYMENT_PROVIDER === 'paymob') {
+      if (!value.PAYMOB_SECRET_KEY) {
+        ctx.addIssue({ code: 'custom', path: ['PAYMOB_SECRET_KEY'], message: 'PAYMOB_SECRET_KEY is required with PAYMENT_PROVIDER=paymob' });
+      }
+      if (!value.PAYMOB_PUBLIC_KEY) {
+        ctx.addIssue({ code: 'custom', path: ['PAYMOB_PUBLIC_KEY'], message: 'PAYMOB_PUBLIC_KEY is required with PAYMENT_PROVIDER=paymob' });
+      }
+      if (!value.PAYMOB_HMAC_SECRET) {
+        ctx.addIssue({ code: 'custom', path: ['PAYMOB_HMAC_SECRET'], message: 'PAYMOB_HMAC_SECRET is required with PAYMENT_PROVIDER=paymob' });
+      }
+      if (value.PAYMOB_MODE === 'live' && !value.PAYMOB_ALLOW_LIVE) {
+        ctx.addIssue({ code: 'custom', path: ['PAYMOB_MODE'], message: 'PAYMOB_MODE=live needs PAYMOB_ALLOW_LIVE=true' });
       }
     }
     if (value.PAYMENT_PROVIDER === 'stripe') {

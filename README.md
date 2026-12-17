@@ -42,11 +42,16 @@ In production that flag is rejected at startup, and the token only goes out by m
 ## Quick start (full stack)
 
 ```bash
-cp .env.example .env      # set JWT_SECRET, keep EXPOSE_DEV_TOKENS=false in production
+cp .env.example .env      # set JWT_SECRET; compose sets NODE_ENV=production and EXPOSE_DEV_TOKENS=false
 docker compose up --build # api, worker, postgres, redis-queue, redis-cache, mailcatcher
 npm run db:migrate        # prisma migrate deploy
 npm run db:seed           # two demo tenants with products, stock and orders
 ```
+
+Compose runs the API and worker with `STORE=postgres` against the database service, so this
+quick start is the real path: PostgreSQL, row level security available, nothing lost on restart.
+The same sequence is executed on every push by the `compose-smoke` CI job, which builds the
+stack, migrates, seeds, waits for readiness and runs `scripts/smoke.sh` through the proxy.
 
 Open http://localhost:8080 for the app (Nginx serves the built client and proxies `/api` to
 the API container, so the browser only ever talks to one origin). Mail catcher UI:
@@ -145,13 +150,13 @@ criteria:
 | AC-05 | `tests/integration/orders.test.ts` (last unit race) |
 | AC-06 | `tests/integration/orders.test.ts` (aggregation, full rollback) |
 | AC-07 | `tests/integration/orders.test.ts`, `payments.test.ts`, `worker.test.ts` |
-| AC-08 | `tests/integration/payments.test.ts` |
+| AC-08 | `tests/integration/payments.test.ts`, `stripe.test.ts`, `paymob.test.ts` |
 | AC-09 | `tests/integration/payments.test.ts` |
 | AC-10 | `tests/integration/worker.test.ts` |
 | AC-11 | `tests/integration/orders.test.ts` |
 | AC-12 | `tests/integration/payments.test.ts` |
 | AC-13 | `tests/e2e/demo-flow.test.ts` |
-| AC-14 | `.github/workflows/ci.yml` (lint, typecheck, tests, migration drift, audit, all three images) |
+| AC-14 | `.github/workflows/ci.yml` (lint, typecheck, tests, migration drift, audit, all three images, and `compose-smoke` which runs the compose stack end to end) |
 
 Coverage at the time of writing: statements 85.5%, branches 72%, functions 87.2%, lines 89.2%.
 The domain package is above 95%.

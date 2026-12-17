@@ -15,6 +15,7 @@ import { OrderService } from './modules/orders/order-service';
 import { PaymentService } from './modules/payments/payment-service';
 import { MockPaymentProvider } from './modules/payments/mock-payment-provider';
 import { StripePaymentProvider } from './modules/payments/stripe-payment-provider';
+import { PaymobPaymentProvider } from './modules/payments/paymob-payment-provider';
 import type { PaymentProvider } from './modules/payments/payment-provider';
 import { MockShippingProvider, type ShippingProvider } from './modules/shipping/shipping-provider';
 import { ReportingService } from './modules/reporting/reporting-service';
@@ -63,6 +64,22 @@ export function selectPaymentProvider(config: AppConfig): PaymentProvider {
       secretKey: config.STRIPE_SECRET_KEY,
       webhookSecret: config.STRIPE_WEBHOOK_SECRET,
       ...(config.STRIPE_API_BASE ? { apiBase: config.STRIPE_API_BASE } : {}),
+    });
+  }
+  if (config.PAYMENT_PROVIDER === 'paymob') {
+    if (!config.PAYMOB_SECRET_KEY || !config.PAYMOB_PUBLIC_KEY || !config.PAYMOB_HMAC_SECRET) {
+      throw new Error('PAYMENT_PROVIDER=paymob requires PAYMOB_SECRET_KEY, PAYMOB_PUBLIC_KEY and PAYMOB_HMAC_SECRET');
+    }
+    return new PaymobPaymentProvider({
+      secretKey: config.PAYMOB_SECRET_KEY,
+      publicKey: config.PAYMOB_PUBLIC_KEY,
+      hmacSecret: config.PAYMOB_HMAC_SECRET,
+      ...(config.PAYMOB_INTEGRATION_ID ? { integrationId: config.PAYMOB_INTEGRATION_ID } : {}),
+      mode: config.PAYMOB_MODE,
+      allowLive: config.PAYMOB_ALLOW_LIVE,
+      baseUrl: config.PAYMOB_BASE_URL,
+      ...(config.PAYMOB_NOTIFICATION_URL ? { notificationUrl: config.PAYMOB_NOTIFICATION_URL } : {}),
+      ...(config.PAYMOB_REDIRECTION_URL ? { redirectionUrl: config.PAYMOB_REDIRECTION_URL } : {}),
     });
   }
   return new MockPaymentProvider(config.PAYMENT_ACCOUNT, config.PAYMENT_WEBHOOK_SECRET);

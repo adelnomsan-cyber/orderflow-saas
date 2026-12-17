@@ -14,6 +14,8 @@ export interface PaymentResult {
   readonly externalId: string;
   readonly status: ProviderPaymentStatus;
   readonly failureCode?: string;
+  /** Where to send the customer to pay, when the provider hosts the payment page. */
+  readonly redirectUrl?: string;
 }
 
 export interface RefundRequest {

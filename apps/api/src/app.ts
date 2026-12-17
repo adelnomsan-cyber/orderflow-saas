@@ -59,8 +59,12 @@ export function createApp(container: Container): Express {
       const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body ?? {}));
       // A webhook arrives with no session and no tenant: it is resolved from the provider
       // reference inside the transaction, so this one path runs with the system RLS context.
+      // Paymob puts its signature in the query string (`?hmac=...`), Stripe in a header. Both
+      // reach the adapter through the same argument; the adapter decides which one it expects.
+      const signatureHeaders: Record<string, string | string[] | undefined> = { ...req.headers };
+      if (typeof req.query.hmac === 'string') signatureHeaders.hmac = req.query.hmac;
       const result = await store.transaction(
-        (repos) => container.paymentService.handleWebhook(repos, raw, req.headers, req.requestId ?? 'unknown'),
+        (repos) => container.paymentService.handleWebhook(repos, raw, signatureHeaders, req.requestId ?? 'unknown'),
         { system: true },
       );
       res.status(200).json({ received: true, duplicate: result.duplicate });
