@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Badge, Button, Card, ErrorNote, Field, Loading, Section } from '../components/ui';
-import { api, dateTime, money } from '../lib/api';
+import { api, money } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Order, Payment } from '../lib/types';
-import { t } from '../lib/i18n';
+import { formatDateTime, t } from '../lib/i18n';
 
 export function OrderDetailPage() {
   const { orderId } = useParams();
@@ -61,7 +61,7 @@ export function OrderDetailPage() {
   if (order.error) return <ErrorNote error={order.error} />;
   const data = order.data!;
   const payment = payments.data?.items[0];
-  const expiring = data.state === 'PENDING_PAYMENT' ? dateTime(data.expiresAt) : null;
+  const expiring = data.state === 'PENDING_PAYMENT' ? formatDateTime(data.expiresAt) : null;
 
   return (
     <div className="space-y-4">
@@ -76,11 +76,11 @@ export function OrderDetailPage() {
         </div>
         <p className="text-2xl font-semibold">{money(data.totalMinor, data.currency)}</p>
         <p className="text-xs text-muted">
-          Created {dateTime(data.createdAt)}
-          {expiring ? ` · reservation expires ${expiring}` : ''}
+          {t('orders.createdAt', { date: formatDateTime(data.createdAt) })}
+          {expiring ? ` · ${t('orders.expiresAt', { date: expiring })}` : ''}
         </p>
-        {data.shippedAt ? <p className="text-xs text-muted">{t('orders.shippedOn')} {dateTime(data.shippedAt)}</p> : null}
-        {data.deliveredAt ? <p className="text-xs text-muted">{t('orders.deliveredOn')} {dateTime(data.deliveredAt)}</p> : null}
+        {data.shippedAt ? <p className="text-xs text-muted">{t('orders.shippedOn')} {formatDateTime(data.shippedAt)}</p> : null}
+        {data.deliveredAt ? <p className="text-xs text-muted">{t('orders.deliveredOn')} {formatDateTime(data.deliveredAt)}</p> : null}
       </Card>
 
       <Section title={t('orders.items')}>

@@ -5,7 +5,7 @@ import { Badge, Button, Card, Empty, ErrorNote, Field, Loading, Section, Select 
 import { api, money } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Customer, Order, OrderState, Page, Product } from '../lib/types';
-import { t } from '../lib/i18n';
+import { formatDate, itemCountLabel, t } from '../lib/i18n';
 import { stateLabel } from '../components/ui';
 
 const STATES: (OrderState | '')[] = ['', 'PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'EXPIRED'];
@@ -134,7 +134,7 @@ export function OrdersPage() {
                     #{order.number} · {money(order.totalMinor, order.currency)}
                   </p>
                   <p className="truncate text-xs text-muted">
-                    {order.items.length} item{order.items.length === 1 ? '' : 's'} · {new Date(order.createdAt).toLocaleDateString()}
+                    {itemCountLabel(order.items.length)} · {formatDate(order.createdAt)}
                   </p>
                 </div>
                 <Badge value={order.state} />

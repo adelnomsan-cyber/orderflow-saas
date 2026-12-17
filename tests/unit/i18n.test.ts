@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { getLanguage, setLanguage, t, translationKeys } from '../../apps/web/src/lib/i18n';
+import { formatDate, getLanguage, itemCountLabel, setLanguage, t, translationKeys } from '../../apps/web/src/lib/i18n';
 
 /**
  * A half-translated interface is the thing that makes an app feel unfinished, so the check is
@@ -57,5 +57,31 @@ describe('interface translation', () => {
     setLanguage('en');
     expect(getLanguage()).toBe('en');
     expect(t('orders.attempt')).toBe('Attempt');
+  });
+
+  it('counts items the way each language counts, with no English left in the Arabic line', () => {
+    setLanguage('ar');
+    expect(itemCountLabel(1)).toBe('صنف واحد');
+    expect(itemCountLabel(2)).toBe('صنفان');
+    expect(itemCountLabel(5)).toBe('5 أصناف');
+    expect(itemCountLabel(12)).toBe('12 صنفًا');
+    for (const count of [1, 2, 5, 12]) {
+      expect(itemCountLabel(count)).not.toMatch(/[a-z]/i);
+    }
+    setLanguage('en');
+    expect(itemCountLabel(1)).toBe('1 item');
+    expect(itemCountLabel(4)).toBe('4 items');
+  });
+
+  it('formats dates in the interface language with Latin digits in Arabic', () => {
+    const value = new Date('2026-12-17T10:30:00Z');
+    // Arabic dates carry U+200F marks between the parts so the pieces keep their order when the
+    // line is laid out right to left; the digits themselves stay Latin.
+    const plain = (text: string) => text.replace(/\u200f/g, '');
+    setLanguage('ar');
+    expect(plain(formatDate(value))).toMatch(/^[0-9]{2}\/[0-9]{2}\/[0-9]{4}$/);
+    expect(formatDate(value)).not.toMatch(/[\u0660-\u0669]/);
+    setLanguage('en');
+    expect(plain(formatDate(value))).toMatch(/^[0-9]{2}\/[0-9]{2}\/[0-9]{4}$/);
   });
 });

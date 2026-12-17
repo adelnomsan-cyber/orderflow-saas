@@ -93,6 +93,12 @@ const DICTIONARY: Record<string, Entry> = {
   'orders.empty': { en: 'No orders yet', ar: 'لا توجد طلبات بعد' },
   'orders.emptyHint': { en: 'Add your first item to start taking orders.', ar: 'أضف أول صنف لتبدأ استقبال الطلبات.' },
   'orders.item': { en: 'item', ar: 'صنف' },
+  'orders.itemOne': { en: '1 item', ar: 'صنف واحد' },
+  'orders.itemTwo': { en: '2 items', ar: 'صنفان' },
+  'orders.itemFew': { en: '{count} items', ar: '{count} أصناف' },
+  'orders.itemMany': { en: '{count} items', ar: '{count} صنفًا' },
+  'orders.expiresAt': { en: 'reservation expires {date}', ar: 'ينتهي الحجز في {date}' },
+  'orders.createdAt': { en: 'Created {date}', ar: 'أُنشئ في {date}' },
   'orders.items': { en: 'Items', ar: 'الأصناف' },
   'orders.takePayment': { en: 'Take payment', ar: 'تحصيل الدفع' },
   'orders.refund': { en: 'Refund', ar: 'استرداد' },
@@ -211,6 +217,36 @@ export function t(key: string, params?: Record<string, string | number>): string
   const text = entry ? entry[current] : key;
   if (!params) return text;
   return Object.entries(params).reduce((acc, [name, value]) => acc.replaceAll(`{${name}}`, String(value)), text);
+}
+
+/**
+ * Arabic counts by its own rules: one, two, a few (3-10) and many (11+), each with a different
+ * word. English collapses to singular and plural. Anything joining a number to a unit goes
+ * through a helper like this rather than a template string, so a count can never come apart from
+ * its unit or leave an English word inside an Arabic line.
+ */
+export function itemCountLabel(count: number): string {
+  if (current === 'ar') {
+    if (count === 1) return t('orders.itemOne');
+    if (count === 2) return t('orders.itemTwo');
+    if (count >= 3 && count <= 10) return t('orders.itemFew', { count });
+    return t('orders.itemMany', { count });
+  }
+  return count === 1 ? t('orders.itemOne') : t('orders.itemFew', { count });
+}
+
+/** A date in the interface language, with Latin digits in Arabic (what shops here read). */
+export function formatDate(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  const locale = current === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
+  return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+}
+
+/** A time of day in the interface language, same digit rule. */
+export function formatDateTime(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  const locale = current === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
+  return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(date);
 }
 
 /** For tests and for a quick completeness check: keys that exist at all. */
