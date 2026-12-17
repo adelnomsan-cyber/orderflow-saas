@@ -84,8 +84,10 @@ URL of the web container), `PAYMENT_WEBHOOK_SECRET`, and `NODE_ENV=production`; 
 refuses to start in production with the development JWT secret or with `EXPOSE_DEV_TOKENS` on.
 Run `npx prisma migrate deploy` once and `npm run db:seed` for the demo tenants.
 
-Nothing here has been deployed yet, and no hosting account exists. The first deploy is a
-separate, deliberate step.
+The step-by-step walkthrough - exact commands, the environment variables production requires,
+the order to run them in, verification, update and rollback - is in
+[docs/deployment.md](docs/deployment.md). Nothing here has been deployed yet, and no hosting
+account exists; the first deploy is a separate, deliberate step.
 
 ## Architecture
 
@@ -149,7 +151,7 @@ criteria:
 | AC-11 | `tests/integration/orders.test.ts` |
 | AC-12 | `tests/integration/payments.test.ts` |
 | AC-13 | `tests/e2e/demo-flow.test.ts` |
-| AC-14 | `.github/workflows/ci.yml` (lint, typecheck, tests, migration drift, audit, images) |
+| AC-14 | `.github/workflows/ci.yml` (lint, typecheck, tests, migration drift, audit, all three images) |
 
 Coverage at the time of writing: statements 85.5%, branches 72%, functions 87.2%, lines 89.2%.
 The domain package is above 95%.
@@ -193,6 +195,10 @@ Stated plainly, because a portfolio project should not overclaim:
   command sequence was instead run in a directory containing only the files copied up to that
   layer, including a real `npm ci` per image, which reproduced the ordering bug that broke the
   first GitHub build and then proved the fix. That is not the same as building the image.
+- The secret scan step is skipped while the repository is private, because gitleaks-action
+  needs a licence for private repositories. It is not a passing check today: it starts running
+  the moment the repository is made public, and the first public run is the first time it has
+  ever executed here.
 - The runtime image ships development dependencies because it runs TypeScript through tsx. A
   compiled build would slim it down; that is a deliberate demo-grade tradeoff, noted in the
   Dockerfile.

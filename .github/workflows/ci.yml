@@ -75,6 +75,9 @@ jobs:
       - name: Dependency audit (production dependencies)
         run: node scripts/audit-gate.mjs
       - name: Container build
+        # All three images: the web image is the only thing that exercises the nginx config,
+        # and it is what a deployment actually serves to a browser.
         run: |
           docker build -f infra/docker/Dockerfile.api -t orderflow-api:ci .
           docker build -f infra/docker/Dockerfile.worker -t orderflow-worker:ci .
+          docker build -f infra/docker/Dockerfile.web -t orderflow-web:ci .
