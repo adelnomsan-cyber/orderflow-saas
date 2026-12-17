@@ -81,4 +81,8 @@ jobs:
           docker build -f infra/docker/Dockerfile.api -t orderflow-api:ci .
           docker build -f infra/docker/Dockerfile.worker -t orderflow-worker:ci .
           docker build -f infra/docker/Dockerfile.web -t orderflow-web:ci .
-          docker images --format 'built image: {{.Repository}}:{{.Tag}} {{.ID}} {{.Size}}' orderflow-api orderflow-worker orderflow-web
+          # docker images takes a single repository argument, so the tags are printed with
+          # docker image inspect, which accepts several names.
+          for image in orderflow-api:ci orderflow-worker:ci orderflow-web:ci; do
+            docker image inspect --format 'built image: {{.RepoTags}} {{.Id}} {{.Size}}' "$image"
+          done
