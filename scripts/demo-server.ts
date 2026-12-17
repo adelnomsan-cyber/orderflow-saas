@@ -14,6 +14,9 @@
  * DEMO_INLINE_WORKER=off to disable the background loop.
  */
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
@@ -33,8 +36,36 @@ const say = (message: string): void => {
   process.stdout.write(`${new Date().toISOString()} ${message}\n`);
 };
 
+/**
+ * The signing secret, from `JWT_SECRET` when it is set (unchanged behaviour) and otherwise from a
+ * file, created on first boot.
+ *
+ * The file exists because a new secret on every boot signs everybody out: sessions are signed with
+ * it, so a demo that regenerates the secret on each restart cannot stay logged in. `DEMO_JWT_SECRET_FILE`
+ * moves it somewhere that survives a restart; it defaults to the old /tmp location.
+ */
+const resolveJwtSecret = (): void => {
+  if (process.env.JWT_SECRET) return;
+  const path = process.env.DEMO_JWT_SECRET_FILE ?? '/tmp/orderflow-demo-jwt-secret';
+  try {
+    const existing = readFileSync(path, 'utf8').trim();
+    if (existing.length >= 32) {
+      process.env.JWT_SECRET = existing;
+      return;
+    }
+  } catch {
+    // No file yet: fall through and create one.
+  }
+  const secret = randomBytes(32).toString('hex');
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${secret}\n`, { mode: 0o600 });
+  process.env.JWT_SECRET = secret;
+  say(`generated a JWT secret at ${path}`);
+};
+
 async function main(): Promise<void> {
   const startedAt = Date.now();
+  resolveJwtSecret();
   const config = loadConfig({ ...process.env, STORE: 'postgres' } as NodeJS.ProcessEnv);
   if (!config.DATABASE_URL) throw new Error('DATABASE_URL is required for the demo server');
   const logger = createLogger(config.LOG_LEVEL);

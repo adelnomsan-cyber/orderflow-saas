@@ -88,3 +88,41 @@ npx tsx scripts/demo-server.ts
 Then open http://localhost:10000. This is the path that was used to verify the demo increment,
 because this build environment has no Docker daemon: the image itself has never been built here,
 and the first real image build is Render's.
+
+## Keeping the demo database and the sign-in across a restart
+
+Two things live outside the repository on this path, and both of them default to `/tmp`, which is
+wiped when a container or a codespace suspends:
+
+| what | variable | default | what it costs when it is wiped |
+| --- | --- | --- | --- |
+| the PostgreSQL data directory | `DEMO_PGDATA` | `/tmp/demo-pgdata` | the database is recreated empty and re-seeded, so every order placed during a demo is lost |
+| the JWT signing secret | `DEMO_JWT_SECRET_FILE` | `/tmp/orderflow-demo-jwt-secret` | a new secret signs everybody out, and the demo login has to be typed again |
+
+Both defaults are unchanged, so an existing launch behaves exactly as before. To survive a
+restart, point them at a path that persists, for example the container's home directory:
+
+```bash
+export DEMO_PGDATA="$HOME/.orderflow/pgdata"
+export DEMO_JWT_SECRET_FILE="$HOME/.orderflow/jwt-secret"
+npx tsx scripts/pg-runner.ts &            # prints the data directory it is using
+export DATABASE_URL=postgresql://orderflow:orderflow@localhost:55450/orderflow
+npx tsx scripts/demo-server.ts
+```
+
+Two notes on how this behaves:
+
+- If `JWT_SECRET` is set in the environment, it wins and no file is read or written: that is the
+  deployment path (Render generates one), and it is unchanged. The file only applies when the
+  secret is not supplied, which is the case for the local and codespace demo.
+- The data directory must be writable by the user running the process, and it must not be a
+  directory a previous PostgreSQL is still using. The runner prints the path it opened on the
+  `PG READY` line so a wrong `DEMO_PGDATA` is visible immediately.
+- The cluster is persistent now: stopping it leaves the data directory in place, and a directory
+  that already holds a cluster is started instead of re-created. `PG READY` says which happened
+  (`created` or `reused`), and the demo seed only runs when the workspace is missing, so a restart
+  keeps the orders already in the database. **To reset the demo, delete the data directory**; a
+  fresh location is re-migrated and re-seeded on the next boot.
+- This also means the default `/tmp/demo-pgdata` resumes a previous run for as long as /tmp
+  survives, instead of starting empty every time. Any script that wants a clean demo should
+  `rm -rf` the directory first, which is what `scripts/screenshot-themes.ts` runs do.
