@@ -1,0 +1,50 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AppShell } from './components/AppShell';
+import { Loading } from './components/ui';
+import { useSession } from './lib/session';
+import { AuditPage } from './pages/Audit';
+import { DashboardPage } from './pages/Dashboard';
+import { InventoryPage } from './pages/Inventory';
+import { LoginPage } from './pages/Login';
+import { MorePage } from './pages/More';
+import { OrderDetailPage } from './pages/OrderDetail';
+import { OrdersPage } from './pages/Orders';
+import { ProductsPage } from './pages/Products';
+import { TeamPage } from './pages/Team';
+
+export function App() {
+  const { user, ready, activeTenant } = useSession();
+
+  if (!ready) {
+    return (
+      <div className="flex min-h-full items-center justify-center">
+        <Loading label="Starting OrderFlow" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
+
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route path="/" element={activeTenant ? <DashboardPage /> : <Navigate to="/login" replace />} />
+        <Route path="/orders" element={<OrdersPage />} />
+        <Route path="/orders/:orderId" element={<OrderDetailPage />} />
+        <Route path="/products" element={<ProductsPage />} />
+        <Route path="/stock" element={<InventoryPage />} />
+        <Route path="/more" element={<MorePage />} />
+        <Route path="/team" element={<TeamPage />} />
+        <Route path="/audit" element={<AuditPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}
