@@ -79,15 +79,40 @@ the login screen says so.
 ## Running the same entrypoint locally without Docker
 
 ```bash
-npx tsx scripts/pg-runner.ts &            # a real PostgreSQL on :55450 (embedded, no install)
+export DEMO_PGDATA="$HOME/.orderflow/pgdata"          # survives a restart
+export DEMO_JWT_SECRET_FILE="$HOME/.orderflow/jwt-secret"
+npx tsx scripts/pg-runner.ts &                       # a real PostgreSQL on :55450 (embedded, no install)
 export DATABASE_URL=postgresql://orderflow:orderflow@localhost:55450/orderflow
-export JWT_SECRET=$(openssl rand -hex 32) NODE_ENV=production PORT=10000
+export NODE_ENV=production PORT=10000
 npx tsx scripts/demo-server.ts
 ```
 
 Then open http://localhost:10000. This is the path that was used to verify the demo increment,
 because this build environment has no Docker daemon: the image itself has never been built here,
 and the first real image build is Render's.
+
+Note what is **not** in that block: `JWT_SECRET`. A command that exports
+`JWT_SECRET=$(openssl rand -hex 32)` on every boot signs everybody out on every restart, because
+the secret is what the session tokens are signed with. Leave it unset and the demo server keeps a
+generated secret in `DEMO_JWT_SECRET_FILE` instead, creating it once.
+
+### The restart command for the hosted demo
+
+The codespace demo is restarted by a shell command outside this repository. Whatever that command
+does, it must set both paths and must not export `JWT_SECRET`:
+
+```bash
+cd <repo> && export DEMO_PGDATA="$HOME/.orderflow/pgdata" \
+  DEMO_JWT_SECRET_FILE="$HOME/.orderflow/jwt-secret" \
+  DATABASE_URL=postgresql://orderflow:orderflow@localhost:55450/orderflow \
+  NODE_ENV=production PORT=10000 APP_ORIGIN=<public url> \
+  && (npx tsx scripts/pg-runner.ts > /tmp/pg.log 2>&1 &) \
+  && npx tsx scripts/demo-server.ts
+```
+
+`$HOME` survives a codespace suspend; `/tmp` does not. If `JWT_SECRET` is exported anywhere in
+that command or in the shell that runs it, the file is ignored by design and sessions still drop,
+so remove it rather than setting both.
 
 ## Keeping the demo database and the sign-in across a restart
 
