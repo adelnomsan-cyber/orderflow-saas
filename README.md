@@ -10,6 +10,10 @@ first React client. One deployable stack, no microservice tax.
   <img src="docs/screenshots/orderflow-05-stock-top.png" width="270" alt="Stock on a phone" />
 </p>
 
+The screens a shop works in: dashboard, order list, order detail (state, payments, refunds and the
+printable invoice), stock, products, customers, discounts, analytics, team, audit log and settings.
+The interface is bilingual (English and Arabic, right-to-left included) with a light and a dark theme.
+
 ## The problem it solves
 
 A small shop selling online and in person needs three things to agree at all times: what is in
@@ -117,7 +121,7 @@ Lists are cursor paginated on `(created_at, id)`, default 25, max 100.
 
 ## What is verified
 
-`npm run verify` runs lint, both typechecks, 134 tests with coverage, and the web build. Four
+`npm run verify` runs lint, both typechecks, 232 tests with coverage, and the web build. Four
 claims are worth more than the rest, so each has a test that fails if it stops being true:
 
 | Claim | Proof |
@@ -154,7 +158,7 @@ The suite maps to the acceptance criteria:
 | AC-13 | `tests/e2e/demo-flow.test.ts` |
 | AC-14 | `.github/workflows/ci.yml` (lint, typecheck, tests, migration drift, audit, all three images, and `compose-smoke` which runs the compose stack end to end) |
 
-Coverage at the time of writing: statements 86.1%, branches 72.3%, functions 88.2%, lines 89.3%.
+Coverage at the time of writing: statements 87.4%, branches 74.6%, functions 89.2%, lines 90.7%.
 The domain package is above 95%.
 
 ## Performance, measured

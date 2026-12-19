@@ -8,6 +8,7 @@ import { AuditPage } from './pages/Audit';
 import { DashboardPage } from './pages/Dashboard';
 import { DiscountsPage } from './pages/Discounts';
 import { InventoryPage } from './pages/Inventory';
+import { InvoicePage } from './pages/Invoice';
 import { LoginPage } from './pages/Login';
 import { MorePage } from './pages/More';
 import { OrderDetailPage } from './pages/OrderDetail';
@@ -38,6 +39,8 @@ export function App() {
 
   return (
     <Routes>
+      {/* The printable invoice sits outside the shell: what goes on paper is the document. */}
+      <Route path="/orders/:orderId/invoice" element={<InvoicePage />} />
       <Route element={<AppShell />}>
         <Route path="/" element={activeTenant ? <DashboardPage /> : <Navigate to="/login" replace />} />
         <Route path="/orders" element={<OrdersPage />} />

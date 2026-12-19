@@ -73,3 +73,34 @@ html[lang="ar"] body {
 .safe-bottom {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
+
+/*
+ * Printing an invoice: the sheet is the document, so the app chrome, the shadow and the rounded
+ * corners come off, the paper stays white in the dark theme, and the browser keeps a margin.
+ */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #0f172a !important;
+  }
+
+  .invoice-sheet {
+    --surface: #fff;
+    --ink: #0f172a;
+    --muted: #4b5563;
+    --line: #d1d5db;
+  }
+
+  .invoice-sheet table {
+    page-break-inside: auto;
+  }
+
+  .invoice-sheet tr {
+    page-break-inside: avoid;
+  }
+}

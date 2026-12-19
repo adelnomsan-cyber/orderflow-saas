@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Badge, Button, Card, ErrorNote, Field, Loading, Section } from '../components/ui';
 import { api, money } from '../lib/api';
 import { useSession } from '../lib/session';
 import type { Order, Payment } from '../lib/types';
 import { formatDateTime, t } from '../lib/i18n';
+import { canPrintInvoice } from '../lib/invoice';
 
 export function OrderDetailPage() {
   const { orderId } = useParams();
@@ -139,6 +140,11 @@ export function OrderDetailPage() {
 
       <Section title={t('common.actions')}>
         <div className="flex flex-wrap gap-2">
+          {canPrintInvoice(data) ? (
+            <Link className="rounded-xl bg-surface-2 px-4 py-2 text-sm font-medium text-ink" to={`/orders/${data.id}/invoice`}>
+              {t('orders.invoice')}
+            </Link>
+          ) : null}
           {data.state === 'PENDING_PAYMENT' ? (
             <>
               <Button onClick={action(`/orders/${data.id}/payments`, { outcome: 'SUCCESS' })}>{t('orders.takePayment')}</Button>
